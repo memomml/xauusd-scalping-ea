@@ -1,9 +1,9 @@
 //+------------------------------------------------------------------+
 //|                                     AlwaysOnTrendScalperEA.mq5   |
-//|     Always-On Trend + 100-Pt Grid + Cut Loss + Telegram Control  |
+//|     Always-On Trend + 100-Pt Grid + Cut Loss + Telegram Bridge   |
 //+------------------------------------------------------------------+
 #property copyright "QuantSystems"
-#property version   "3.00"
+#property version   "3.10"
 #property strict
 
 #include <Trade\Trade.mqh>
@@ -34,12 +34,6 @@ input double InpCutLossPctOfCapital  = 20.0;  // Cut Loss % of Initial Capital (
 input int    InpCutLossCooldownSec   = 60;    // Cooldown Seconds After Cut Loss
 input bool   InpCloseOnTrendFlip     = true;  // Close All & Auto-Enter New Trend on Flip
 
-input group "=== Telegram Remote Control ==="
-input bool   InpEnableTelegram       = true;  // Enable Telegram Bot Control
-input string InpTgBotToken           = "";    // Telegram Bot Token (@BotFather)
-input string InpTgChatId             = "";    // Your Telegram Chat ID (@userinfobot)
-input int    InpTgPollSeconds        = 2;     // Poll Telegram Every N Seconds
-
 input group "=== Execution & HUD ==="
 input bool   InpManageAllSymbolOrders = true; // Manage Manual Orders on Same Symbol Too
 input ulong  InpMagicNumber      = 777888;  // EA Magic Number
@@ -57,7 +51,7 @@ datetime g_lastEntryTime  = 0;
 datetime g_cutLossUntil   = 0;
 double   g_initialCapital = 0.0;
 
-//--- Runtime Mutable Settings (Controllable via Telegram)
+//--- Runtime Mutable Settings (Controllable via Telegram Bridge)
 bool            g_eaEnabled       = true;
 ENUM_TIMEFRAMES g_trendTf         = PERIOD_M5;
 double          g_stepPips        = 100.0;
@@ -65,10 +59,11 @@ double          g_basketProfitUSD = 2.50;
 double          g_cutLossPct      = 20.0;
 bool            g_closeOnFlip     = true;
 double          g_baseLot         = 0.01;
-long            g_tgLastUpdateId  = 0;
-string          g_tgChatId        = "";
 
-string   HUD_PREFIX = "AOT_HUD_";
+string   HUD_PREFIX  = "AOT_HUD_";
+string   STATE_FILE  = "ea_state.txt";
+string   CMD_FILE    = "ea_cmd.txt";
+string   NOTIFY_FILE = "ea_notify.txt";
 
 //+------------------------------------------------------------------+
 //| Helper: Recreate EMA Handles When Timeframe Changes              |
@@ -194,110 +189,30 @@ double NormalizeLot(const double rawLot)
 }
 
 //+------------------------------------------------------------------+
-//| Telegram: HTTP GET/POST via WebRequest                           |
+//| Bridge: Append Notification Line for Telegram Bot                |
 //+------------------------------------------------------------------+
-string TgRequest(const string method, const string endpoint, const string jsonBody = "")
+void PushNotify(const string msg)
 {
-   if(!InpEnableTelegram || StringLen(InpTgBotToken) < 10) return "";
-
-   string url = "https://api.telegram.org/bot" + InpTgBotToken + "/" + endpoint;
-   char   postData[], result[];
-   string resultHeaders;
-   string headers = (method == "POST") ? "Content-Type: application/json\r\n" : "";
-
-   if(method == "POST" && StringLen(jsonBody) > 0)
-      StringToCharArray(jsonBody, postData, 0, StringLen(jsonBody), CP_UTF8);
-
-   ResetLastError();
-   int res = WebRequest(method, url, headers, 1500, postData, result, resultHeaders);
-   if(res == -1)
+   int h = FileOpen(NOTIFY_FILE, FILE_WRITE | FILE_READ | FILE_TXT | FILE_ANSI);
+   if(h != INVALID_HANDLE)
    {
-      int err = GetLastError();
-      if(err == 4014)
-         Print("[Telegram] Add https://api.telegram.org to Tools -> Options -> Expert Advisors -> Allow WebRequest");
-      return "";
+      FileSeek(h, 0, SEEK_END);
+      FileWriteString(h, msg + "\n");
+      FileClose(h);
    }
-   return CharArrayToString(result, 0, ArraySize(result), CP_UTF8);
 }
 
 //+------------------------------------------------------------------+
-//| Telegram: Escape JSON String                                     |
+//| Bridge: Write Live EA State for Telegram Bot                     |
 //+------------------------------------------------------------------+
-string JsonEscape(const string s)
+void WriteStateFile()
 {
-   string r = s;
-   StringReplace(r, "\\", "\\\\");
-   StringReplace(r, "\"", "\\\"");
-   StringReplace(r, "\n", "\\n");
-   return r;
-}
+   g_sym.RefreshRates();
+   int trend = GetTrendDirection();
+   string trendStr = (trend == 1) ? "BULLISH (BUY)" : ((trend == -1) ? "BEARISH (SELL)" : "NEUTRAL");
 
-//+------------------------------------------------------------------+
-//| Telegram: Send Message With Optional Inline Keyboard             |
-//+------------------------------------------------------------------+
-void TgSend(const string text, const string replyMarkupJson = "")
-{
-   if(!InpEnableTelegram || StringLen(InpTgBotToken) < 10 || StringLen(g_tgChatId) == 0)
-      return;
-
-   string body = "{\"chat_id\":\"" + g_tgChatId + "\",\"text\":\"" + JsonEscape(text) + "\"";
-   if(StringLen(replyMarkupJson) > 0)
-      body += ",\"reply_markup\":" + replyMarkupJson;
-   body += "}";
-
-   TgRequest("POST", "sendMessage", body);
-}
-
-//+------------------------------------------------------------------+
-//| Telegram: Answer Callback Query                                  |
-//+------------------------------------------------------------------+
-void TgAnswerCallback(const string callbackId)
-{
-   if(StringLen(callbackId) == 0) return;
-   TgRequest("POST", "answerCallbackQuery", "{\"callback_query_id\":\"" + callbackId + "\"}");
-}
-
-//+------------------------------------------------------------------+
-//| Telegram: Build Inline Keyboards                                 |
-//+------------------------------------------------------------------+
-string TgMainMenuKeyboard()
-{
-   return "{\"inline_keyboard\":["
-          "[{\"text\":\"Balance & PnL\",\"callback_data\":\"cb_balance\"},{\"text\":\"Trend & Market\",\"callback_data\":\"cb_trend\"}],"
-          "[{\"text\":\"Start EA\",\"callback_data\":\"cb_on\"},{\"text\":\"Pause EA\",\"callback_data\":\"cb_off\"}],"
-          "[{\"text\":\"Settings\",\"callback_data\":\"cb_settings\"},{\"text\":\"Close All\",\"callback_data\":\"cb_closeall\"}]"
-          "]}";
-}
-
-string TgSettingsKeyboard()
-{
-   return "{\"inline_keyboard\":["
-          "[{\"text\":\"TF: M1\",\"callback_data\":\"cb_tf_m1\"},{\"text\":\"TF: M5\",\"callback_data\":\"cb_tf_m5\"},{\"text\":\"TF: M15\",\"callback_data\":\"cb_tf_m15\"}],"
-          "[{\"text\":\"TP $1\",\"callback_data\":\"cb_tp_1\"},{\"text\":\"TP $2.5\",\"callback_data\":\"cb_tp_25\"},{\"text\":\"TP $5\",\"callback_data\":\"cb_tp_5\"}],"
-          "[{\"text\":\"Step 50\",\"callback_data\":\"cb_st_50\"},{\"text\":\"Step 100\",\"callback_data\":\"cb_st_100\"},{\"text\":\"Step 200\",\"callback_data\":\"cb_st_200\"}],"
-          "[{\"text\":\"CL 10%\",\"callback_data\":\"cb_cl_10\"},{\"text\":\"CL 20%\",\"callback_data\":\"cb_cl_20\"},{\"text\":\"CL 30%\",\"callback_data\":\"cb_cl_30\"}],"
-          "[{\"text\":\"Toggle Flip\",\"callback_data\":\"cb_flip\"},{\"text\":\"Back\",\"callback_data\":\"cb_menu\"}]"
-          "]}";
-}
-
-//+------------------------------------------------------------------+
-//| Telegram: Format Status & Send Menus                             |
-//+------------------------------------------------------------------+
-void TgSendMainMenu(const string header = "Control Panel")
-{
-   string msg = StringFormat("%s\nSymbol: %s | EA: %s | TF: %s\nStep: %.0f pts | TP: $%.2f | CL: %.0f%% | Flip: %s",
-                             header, _Symbol,
-                             g_eaEnabled ? "RUNNING" : "PAUSED",
-                             EnumToString(g_trendTf),
-                             g_stepPips, g_basketProfitUSD, g_cutLossPct,
-                             g_closeOnFlip ? "ON" : "OFF");
-   TgSend(msg, TgMainMenuKeyboard());
-}
-
-void TgSendBalanceReport()
-{
    int    posCount = 0, netDir = 0;
-   double totalLots = 0.0, floatPnL = 0.0, lastOpen = 0.0, lastLot = 0.0;
+   double totalLots = 0.0, floatPnL = 0.0, lastOpen = 0.0, lastLot = g_baseLot;
    GetBasketStats(posCount, netDir, totalLots, floatPnL, lastOpen, lastLot);
 
    double balance     = AccountInfoDouble(ACCOUNT_BALANCE);
@@ -306,187 +221,117 @@ void TgSendBalanceReport()
    double cutLossUSD  = g_initialCapital * (g_cutLossPct / 100.0);
    double equityFloor = g_initialCapital - cutLossUSD;
 
-   string msg = StringFormat(
-      "ACCOUNT & BASKET\n"
-      "Balance    : $%.2f\n"
-      "Equity     : $%.2f\n"
-      "Free Margin: $%.2f\n"
-      "Positions  : %d / %d (%.2f lots)\n"
-      "Floating   : $%.2f / Target +$%.2f\n"
-      "Cut Loss   : -$%.2f (Floor $%.2f)",
-      balance, equity, freeMargin, posCount, InpMaxPositions, totalLots,
-      floatPnL, g_basketProfitUSD, cutLossUSD, equityFloor);
-   TgSend(msg, TgMainMenuKeyboard());
-}
+   int h = FileOpen(STATE_FILE, FILE_WRITE | FILE_TXT | FILE_ANSI);
+   if(h == INVALID_HANDLE) return;
 
-void TgSendTrendReport()
-{
-   g_sym.RefreshRates();
-   int trend = GetTrendDirection();
-   string trendStr = (trend == 1) ? "BULLISH (BUY)" : ((trend == -1) ? "BEARISH (SELL)" : "NEUTRAL");
-   string msg = StringFormat(
-      "MARKET & TREND\n"
-      "Symbol : %s\n"
-      "Trend  : %s (%s)\n"
-      "Bid/Ask: %.3f / %.3f\n"
-      "Spread : %d pts\n"
-      "EA     : %s",
-      _Symbol, trendStr, EnumToString(g_trendTf),
-      g_sym.Bid(), g_sym.Ask(), g_sym.Spread(),
-      g_eaEnabled ? "RUNNING" : "PAUSED");
-   TgSend(msg, TgMainMenuKeyboard());
-}
+   string data = StringFormat(
+      "symbol=%s\n"
+      "ea_enabled=%s\n"
+      "trend=%s\n"
+      "trend_tf=%s\n"
+      "bid=%.3f\n"
+      "ask=%.3f\n"
+      "spread=%d\n"
+      "balance=%.2f\n"
+      "equity=%.2f\n"
+      "free_margin=%.2f\n"
+      "pos_count=%d\n"
+      "max_pos=%d\n"
+      "total_lots=%.2f\n"
+      "float_pnl=%.2f\n"
+      "basket_tp=%.2f\n"
+      "cut_loss_pct=%.0f\n"
+      "cut_loss_usd=%.2f\n"
+      "equity_floor=%.2f\n"
+      "step_pips=%.0f\n"
+      "close_on_flip=%s\n"
+      "base_lot=%.2f\n",
+      _Symbol,
+      g_eaEnabled ? "RUNNING" : "PAUSED",
+      trendStr,
+      EnumToString(g_trendTf),
+      g_sym.Bid(),
+      g_sym.Ask(),
+      g_sym.Spread(),
+      balance,
+      equity,
+      freeMargin,
+      posCount,
+      InpMaxPositions,
+      totalLots,
+      floatPnL,
+      g_basketProfitUSD,
+      g_cutLossPct,
+      cutLossUSD,
+      equityFloor,
+      g_stepPips,
+      g_closeOnFlip ? "ON" : "OFF",
+      g_baseLot);
 
-//+------------------------------------------------------------------+
-//| Telegram: Extract JSON Field Helper                              |
-//+------------------------------------------------------------------+
-string ExtractJsonString(const string src, const string key, const int startPos = 0)
-{
-   string pat = "\"" + key + "\":\"";
-   int p = StringFind(src, pat, startPos);
-   if(p < 0) return "";
-   p += StringLen(pat);
-   int e = StringFind(src, "\"", p);
-   if(e < 0) return "";
-   return StringSubstr(src, p, e - p);
-}
-
-long ExtractJsonLong(const string src, const string key, const int startPos = 0)
-{
-   string pat = "\"" + key + "\":";
-   int p = StringFind(src, pat, startPos);
-   if(p < 0) return -1;
-   p += StringLen(pat);
-   string num = "";
-   int len = StringLen(src);
-   while(p < len)
-   {
-      ushort ch = StringGetCharacter(src, p);
-      if((ch >= '0' && ch <= '9') || ch == '-')
-         num += ShortToString(ch);
-      else if(StringLen(num) > 0)
-         break;
-      p++;
-   }
-   return (StringLen(num) > 0) ? StringToInteger(num) : -1;
+   FileWriteString(h, data);
+   FileClose(h);
 }
 
 //+------------------------------------------------------------------+
-//| Telegram: Handle Command or Callback Data                        |
+//| Bridge: Process Commands Written by Telegram Bot                 |
 //+------------------------------------------------------------------+
-void HandleTgAction(const string action)
+void ProcessCommandFile()
 {
-   if(action == "/start" || action == "/menu" || action == "cb_menu")
-      TgSendMainMenu("Main Menu");
-   else if(action == "/balance" || action == "/status" || action == "cb_balance")
-      TgSendBalanceReport();
-   else if(action == "/trend" || action == "cb_trend")
-      TgSendTrendReport();
-   else if(action == "/on" || action == "cb_on")
-   {
-      g_eaEnabled = true;
-      TgSendMainMenu("EA STARTED");
-   }
-   else if(action == "/off" || action == "cb_off")
-   {
-      g_eaEnabled = false;
-      TgSendMainMenu("EA PAUSED");
-   }
-   else if(action == "/closeall" || action == "cb_closeall")
+   if(!FileIsExist(CMD_FILE)) return;
+
+   int h = FileOpen(CMD_FILE, FILE_READ | FILE_TXT | FILE_ANSI);
+   if(h == INVALID_HANDLE) return;
+
+   string cmd = FileReadString(h);
+   FileClose(h);
+   FileDelete(CMD_FILE);
+
+   StringTrimLeft(cmd);
+   StringTrimRight(cmd);
+   if(StringLen(cmd) == 0) return;
+
+   if(cmd == "cb_on")           g_eaEnabled = true;
+   else if(cmd == "cb_off")     g_eaEnabled = false;
+   else if(cmd == "cb_closeall")
    {
       int closed = CloseAllMagicPositions("Telegram Close All");
-      TgSendMainMenu(StringFormat("Closed %d positions", closed));
+      PushNotify(StringFormat("Closed %d positions via Telegram.", closed));
    }
-   else if(action == "cb_settings")
-      TgSend("Settings Menu (tap to update live):", TgSettingsKeyboard());
-   else if(action == "cb_tf_m1")  { InitTrendIndicators(PERIOD_M1);  TgSend("Trend TF -> M1", TgSettingsKeyboard()); }
-   else if(action == "cb_tf_m5")  { InitTrendIndicators(PERIOD_M5);  TgSend("Trend TF -> M5", TgSettingsKeyboard()); }
-   else if(action == "cb_tf_m15") { InitTrendIndicators(PERIOD_M15); TgSend("Trend TF -> M15", TgSettingsKeyboard()); }
-   else if(action == "cb_tp_1")   { g_basketProfitUSD = 1.0;  TgSend("Basket TP -> $1.00", TgSettingsKeyboard()); }
-   else if(action == "cb_tp_25")  { g_basketProfitUSD = 2.5;  TgSend("Basket TP -> $2.50", TgSettingsKeyboard()); }
-   else if(action == "cb_tp_5")   { g_basketProfitUSD = 5.0;  TgSend("Basket TP -> $5.00", TgSettingsKeyboard()); }
-   else if(action == "cb_st_50")  { g_stepPips = 50.0;        TgSend("Step -> 50 pts ($0.50)", TgSettingsKeyboard()); }
-   else if(action == "cb_st_100") { g_stepPips = 100.0;       TgSend("Step -> 100 pts ($1.00)", TgSettingsKeyboard()); }
-   else if(action == "cb_st_200") { g_stepPips = 200.0;       TgSend("Step -> 200 pts ($2.00)", TgSettingsKeyboard()); }
-   else if(action == "cb_cl_10")  { g_cutLossPct = 10.0;      TgSend("Cut Loss -> 10%", TgSettingsKeyboard()); }
-   else if(action == "cb_cl_20")  { g_cutLossPct = 20.0;      TgSend("Cut Loss -> 20%", TgSettingsKeyboard()); }
-   else if(action == "cb_cl_30")  { g_cutLossPct = 30.0;      TgSend("Cut Loss -> 30%", TgSettingsKeyboard()); }
-   else if(action == "cb_flip")   { g_closeOnFlip = !g_closeOnFlip; TgSend(StringFormat("Auto-Flip -> %s", g_closeOnFlip ? "ON" : "OFF"), TgSettingsKeyboard()); }
-   else if(StringFind(action, "/tp ") == 0)
+   else if(cmd == "cb_tf_m1")   InitTrendIndicators(PERIOD_M1);
+   else if(cmd == "cb_tf_m5")   InitTrendIndicators(PERIOD_M5);
+   else if(cmd == "cb_tf_m15")  InitTrendIndicators(PERIOD_M15);
+   else if(cmd == "cb_tp_1")    g_basketProfitUSD = 1.0;
+   else if(cmd == "cb_tp_25")   g_basketProfitUSD = 2.5;
+   else if(cmd == "cb_tp_5")    g_basketProfitUSD = 5.0;
+   else if(cmd == "cb_st_50")   g_stepPips = 50.0;
+   else if(cmd == "cb_st_100")  g_stepPips = 100.0;
+   else if(cmd == "cb_st_200")  g_stepPips = 200.0;
+   else if(cmd == "cb_cl_10")   g_cutLossPct = 10.0;
+   else if(cmd == "cb_cl_20")   g_cutLossPct = 20.0;
+   else if(cmd == "cb_cl_30")   g_cutLossPct = 30.0;
+   else if(cmd == "cb_flip")    g_closeOnFlip = !g_closeOnFlip;
+   else if(StringFind(cmd, "/tp ") == 0)
    {
-      double v = StringToDouble(StringSubstr(action, 4));
-      if(v > 0.0) { g_basketProfitUSD = v; TgSendMainMenu(StringFormat("Basket TP -> $%.2f", v)); }
+      double v = StringToDouble(StringSubstr(cmd, 4));
+      if(v > 0.0) g_basketProfitUSD = v;
    }
-   else if(StringFind(action, "/cl ") == 0)
+   else if(StringFind(cmd, "/cl ") == 0)
    {
-      double v = StringToDouble(StringSubstr(action, 4));
-      if(v >= 0.0) { g_cutLossPct = v; TgSendMainMenu(StringFormat("Cut Loss -> %.1f%%", v)); }
+      double v = StringToDouble(StringSubstr(cmd, 4));
+      if(v >= 0.0) g_cutLossPct = v;
    }
-   else if(StringFind(action, "/step ") == 0)
+   else if(StringFind(cmd, "/step ") == 0)
    {
-      double v = StringToDouble(StringSubstr(action, 6));
-      if(v > 0.0) { g_stepPips = v; TgSendMainMenu(StringFormat("Step -> %.0f pts", v)); }
+      double v = StringToDouble(StringSubstr(cmd, 6));
+      if(v > 0.0) g_stepPips = v;
    }
-   else if(StringFind(action, "/lot ") == 0)
+   else if(StringFind(cmd, "/lot ") == 0)
    {
-      double v = StringToDouble(StringSubstr(action, 5));
-      if(v > 0.0) { g_baseLot = NormalizeLot(v); TgSendMainMenu(StringFormat("Base Lot -> %.2f", g_baseLot)); }
+      double v = StringToDouble(StringSubstr(cmd, 5));
+      if(v > 0.0) g_baseLot = NormalizeLot(v);
    }
-}
 
-//+------------------------------------------------------------------+
-//| Telegram: Poll Updates                                           |
-//+------------------------------------------------------------------+
-void PollTelegram()
-{
-   if(!InpEnableTelegram || StringLen(InpTgBotToken) < 10) return;
-
-   string ep = StringFormat("getUpdates?offset=%I64d&limit=5&timeout=0", g_tgLastUpdateId + 1);
-   string resp = TgRequest("GET", ep);
-   if(StringLen(resp) == 0) return;
-
-   int pos = 0;
-   while(true)
-   {
-      int uidPos = StringFind(resp, "\"update_id\":", pos);
-      if(uidPos < 0) break;
-
-      long uid = ExtractJsonLong(resp, "update_id", uidPos);
-      if(uid >= 0 && uid >= g_tgLastUpdateId)
-         g_tgLastUpdateId = uid;
-
-      int nextUidPos = StringFind(resp, "\"update_id\":", uidPos + 12);
-      string chunk = (nextUidPos > 0) ? StringSubstr(resp, uidPos, nextUidPos - uidPos)
-                                      : StringSubstr(resp, uidPos);
-
-      // Auto-capture first chat_id if InpTgChatId was left blank
-      long chatId = ExtractJsonLong(chunk, "id", StringFind(chunk, "\"chat\":"));
-      if(StringLen(g_tgChatId) == 0 && chatId > 0)
-      {
-         g_tgChatId = IntegerToString(chatId);
-         PrintFormat("[Telegram] Auto-detected Chat ID: %s", g_tgChatId);
-      }
-      bool authOk = (StringLen(g_tgChatId) > 0 && IntegerToString(chatId) == g_tgChatId);
-
-      if(authOk)
-      {
-         string cbData = ExtractJsonString(chunk, "data");
-         if(StringLen(cbData) > 0)
-         {
-            string cbId = ExtractJsonString(chunk, "id");
-            TgAnswerCallback(cbId);
-            HandleTgAction(cbData);
-         }
-         else
-         {
-            string txt = ExtractJsonString(chunk, "text");
-            if(StringLen(txt) > 0)
-               HandleTgAction(txt);
-         }
-      }
-
-      pos = uidPos + 12;
-   }
+   WriteStateFile();
 }
 
 //+------------------------------------------------------------------+
@@ -502,7 +347,7 @@ void UpdateHUD(const int trend, const int posCount, const double totalLots,
    color  trendClr = (trend == 1) ? clrLime : ((trend == -1) ? clrTomato : clrGold);
    color  pnlClr   = (floatPnL >= 0.0) ? clrLime : clrOrangeRed;
 
-   string statusLine = "ALWAYS-ON TELEGRAM EA v3.0 [ON]";
+   string statusLine = "ALWAYS-ON TELEGRAM EA v3.1 [ON]";
    if(!algoOk)
       statusLine = "ALGO TRADING OFF! (PRESS CTRL+E)";
    else if(!g_eaEnabled)
@@ -576,7 +421,6 @@ int OnInit()
    g_cutLossPct      = InpCutLossPctOfCapital;
    g_closeOnFlip     = InpCloseOnTrendFlip;
    g_baseLot         = InpBaseLot;
-   g_tgChatId        = InpTgChatId;
 
    if(!InitTrendIndicators(InpTrendTimeframe))
    {
@@ -588,13 +432,10 @@ int OnInit()
                       ? InpCustomInitialCapital
                       : AccountInfoDouble(ACCOUNT_BALANCE);
 
-   if(InpEnableTelegram && StringLen(InpTgBotToken) >= 10)
-   {
-      EventSetTimer(MathMax(1, InpTgPollSeconds));
-      TgSendMainMenu("EA v3.0 Online");
-   }
+   EventSetTimer(1);
+   WriteStateFile();
 
-   PrintFormat("[AlwaysOnTrend v3.0] Initialized on %s | TF=%s | InitCap=$%.2f",
+   PrintFormat("[AlwaysOnTrend v3.1] Initialized on %s | TF=%s | InitCap=$%.2f",
                _Symbol, EnumToString(g_trendTf), g_initialCapital);
    return INIT_SUCCEEDED;
 }
@@ -611,11 +452,12 @@ void OnDeinit(const int reason)
 }
 
 //+------------------------------------------------------------------+
-//| Timer event: Poll Telegram Commands                              |
+//| Timer event: Sync State & Process Telegram Commands              |
 //+------------------------------------------------------------------+
 void OnTimer()
 {
-   PollTelegram();
+   ProcessCommandFile();
+   WriteStateFile();
 }
 
 //+------------------------------------------------------------------+
@@ -648,7 +490,7 @@ void OnTick()
       (equity <= equityFloor || floatPnL <= -cutLossUSD))
    {
       CloseAllMagicPositions(StringFormat("CUT LOSS (Equity $%.2f <= Floor $%.2f)", equity, equityFloor));
-      TgSend(StringFormat("CUT LOSS TRIGGERED! Equity: $%.2f | Floor: $%.2f", equity, equityFloor));
+      PushNotify(StringFormat("CUT LOSS TRIGGERED! Equity: $%.2f | Floor: $%.2f", equity, equityFloor));
       g_initialCapital = (InpCustomInitialCapital > 0.0)
                          ? InpCustomInitialCapital
                          : AccountInfoDouble(ACCOUNT_BALANCE);
@@ -660,7 +502,7 @@ void OnTick()
    if(posCount > 0 && floatPnL >= g_basketProfitUSD)
    {
       CloseAllMagicPositions(StringFormat("Basket TP $%.2f", floatPnL));
-      TgSend(StringFormat("BASKET TP CLOSED: +$%.2f", floatPnL));
+      PushNotify(StringFormat("BASKET TP CLOSED: +$%.2f", floatPnL));
       return;
    }
 
@@ -668,7 +510,7 @@ void OnTick()
    if(g_closeOnFlip && posCount > 0 && trend != 0 && trend != netDir)
    {
       CloseAllMagicPositions("Trend Flip");
-      TgSend(StringFormat("Trend Flipped -> %s", (trend == 1 ? "BULLISH" : "BEARISH")));
+      PushNotify(StringFormat("Trend Flipped -> %s", (trend == 1 ? "BULLISH" : "BEARISH")));
       g_lastEntryTime = 0;
       GetBasketStats(posCount, netDir, totalLots, floatPnL, lastOpenPrice, lastLot);
    }
