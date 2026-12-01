@@ -432,8 +432,11 @@ int OnInit()
                       ? InpCustomInitialCapital
                       : AccountInfoDouble(ACCOUNT_BALANCE);
 
-   EventSetTimer(1);
-   WriteStateFile();
+   if(!MQLInfoInteger(MQL_TESTER))
+   {
+      EventSetTimer(1);
+      WriteStateFile();
+   }
 
    PrintFormat("[AlwaysOnTrend v3.1] Initialized on %s | TF=%s | InitCap=$%.2f",
                _Symbol, EnumToString(g_trendTf), g_initialCapital);
