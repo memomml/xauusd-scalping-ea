@@ -1488,7 +1488,7 @@ private:
    {
       return (retcode == TRADE_RETCODE_REQUOTE       ||
               retcode == TRADE_RETCODE_PRICE_CHANGED ||
-              retcode == TRADE_RETCODE_OFF_QUOTES    ||
+              retcode == TRADE_RETCODE_PRICE_OFF     ||
               retcode == TRADE_RETCODE_CONTEXT_BUSY  ||
               retcode == TRADE_RETCODE_TIMEOUT       ||
               retcode == TRADE_RETCODE_CONNECTION);
