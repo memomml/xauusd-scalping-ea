@@ -66,6 +66,7 @@ double          g_cutLossPct      = 20.0;
 bool            g_closeOnFlip     = true;
 double          g_baseLot         = 0.01;
 long            g_tgLastUpdateId  = 0;
+string          g_tgChatId        = "";
 
 string   HUD_PREFIX = "AOT_HUD_";
 
@@ -236,10 +237,10 @@ string JsonEscape(const string s)
 //+------------------------------------------------------------------+
 void TgSend(const string text, const string replyMarkupJson = "")
 {
-   if(!InpEnableTelegram || StringLen(InpTgBotToken) < 10 || StringLen(InpTgChatId) == 0)
+   if(!InpEnableTelegram || StringLen(InpTgBotToken) < 10 || StringLen(g_tgChatId) == 0)
       return;
 
-   string body = "{\"chat_id\":\"" + InpTgChatId + "\",\"text\":\"" + JsonEscape(text) + "\"";
+   string body = "{\"chat_id\":\"" + g_tgChatId + "\",\"text\":\"" + JsonEscape(text) + "\"";
    if(StringLen(replyMarkupJson) > 0)
       body += ",\"reply_markup\":" + replyMarkupJson;
    body += "}";
@@ -458,9 +459,14 @@ void PollTelegram()
       string chunk = (nextUidPos > 0) ? StringSubstr(resp, uidPos, nextUidPos - uidPos)
                                       : StringSubstr(resp, uidPos);
 
-      // Verify authorized chat_id if configured
+      // Auto-capture first chat_id if InpTgChatId was left blank
       long chatId = ExtractJsonLong(chunk, "id", StringFind(chunk, "\"chat\":"));
-      bool authOk = (StringLen(InpTgChatId) == 0 || IntegerToString(chatId) == InpTgChatId);
+      if(StringLen(g_tgChatId) == 0 && chatId > 0)
+      {
+         g_tgChatId = IntegerToString(chatId);
+         PrintFormat("[Telegram] Auto-detected Chat ID: %s", g_tgChatId);
+      }
+      bool authOk = (StringLen(g_tgChatId) > 0 && IntegerToString(chatId) == g_tgChatId);
 
       if(authOk)
       {
@@ -570,6 +576,7 @@ int OnInit()
    g_cutLossPct      = InpCutLossPctOfCapital;
    g_closeOnFlip     = InpCloseOnTrendFlip;
    g_baseLot         = InpBaseLot;
+   g_tgChatId        = InpTgChatId;
 
    if(!InitTrendIndicators(InpTrendTimeframe))
    {
