@@ -1,225 +1,500 @@
 //+------------------------------------------------------------------+
 //|                                     AlwaysOnTrendScalperEA.mq5   |
-//|     Always-On Trend + 100-Pt Grid + Cut Loss + Telegram Bridge   |
+//|  Infinite Positive-Pyramiding ("Gồng Dương") + Tight Trailing SL |
+//|          + Instant Direction Flip + Telegram Controller v6.0     |
 //+------------------------------------------------------------------+
 #property copyright "QuantSystems"
-#property version   "3.10"
+#property version   "6.00"
+#property description "Bi-Directional Stop-Order Positive Pyramiding | Tight Wave Trailing SL | Instant Reversal Catch"
 #property strict
 
 #include <Trade\Trade.mqh>
 #include <Trade\PositionInfo.mqh>
+#include <Trade\OrderInfo.mqh>
 #include <Trade\SymbolInfo.mqh>
 
-//--- Input Parameters
-input group "=== Trend Detection ==="
-input ENUM_TIMEFRAMES InpTrendTimeframe = PERIOD_M5; // Trend Timeframe (Works on Any Chart TF)
-input int    InpEmaFast          = 9;       // Fast EMA Period
-input int    InpEmaSlow          = 21;      // Slow EMA Period
+struct SSideState
+{
+   int    posCount;
+   int    pendingCount;
+   double totalLots;
+   double floatingPnL;
+   double highestEntry;
+   double lowestEntry;
+   double highestPending;
+   double lowestPending;
+   double weightedAvgEntry;
 
-input group "=== 100-Point Step Entry & Grid ==="
-input double InpStepPips         = 100.0;   // Step Distance (100 = $1.00 on Gold, e.g. 3610->3611)
-input int    InpMaxPositions     = 25;      // Max Concurrent Positions
-input int    InpCooldownSeconds  = 3;       // Min Seconds Between Orders
-input int    InpMaxSpreadPoints  = 600;     // Max Allowed Spread (Points)
+   void Reset()
+   {
+      posCount         = 0;
+      pendingCount     = 0;
+      totalLots        = 0.0;
+      floatingPnL      = 0.0;
+      highestEntry     = 0.0;
+      lowestEntry      = 0.0;
+      highestPending   = 0.0;
+      lowestPending    = 0.0;
+      weightedAvgEntry = 0.0;
+   }
+};
 
-input group "=== Lot Sizing ==="
-input double InpBaseLot          = 0.01;    // Base Lot Size
-input double InpGridLotMult      = 1.15;    // Lot Multiplier on Drawdown Grid (1.0 = Flat)
-input double InpMaxLot           = 0.50;    // Max Single Order Lot
+//--- Input Parameters (All Distances in Price USD -> Works on BOTH 2-Digit & 3-Digit XAUUSD!)
+input group "=== Positive Pyramiding Grid (Gồng Dương Vô Tận) ==="
+input double InpFixedLot              = 0.05;    // Fixed Lot Size per Order (e.g. 0.05 for $500-$1k, 2.00 for $25k+)
+input double InpFirstStopOffsetUSD    = 0.80;    // Nearest Stop Order Distance From Price When Flat ($ USD)
+input double InpPyramidStepUSD        = 0.20;    // Spacing Between Stacked Pyramid Stop Orders ($ USD, Video = 0.20)
+input int    InpPendingQueueCount     = 5;       // Number of Stacked Pending Stop Orders Kept Ahead of Price
+input int    InpMaxOpenPositions      = 12;      // Max Concurrent Open Positions per Wave (Margin Safety Cap)
+input double InpReCenterDriftUSD      = 1.20;    // Re-Center Unfilled Stops When Price Moves Away ($ USD)
 
-input group "=== Take Profit & Capital-Based Cut Loss ==="
-input double InpBasketProfitUSD      = 2.50;  // Close All Basket Profit ($)
-input double InpCustomInitialCapital = 0.0;   // Initial Capital ($) (0 = Auto Account Balance)
-input double InpCutLossPctOfCapital  = 20.0;  // Cut Loss % of Initial Capital (0 = Disabled)
-input int    InpCutLossCooldownSec   = 60;    // Cooldown Seconds After Cut Loss
-input bool   InpCloseOnTrendFlip     = true;  // Close All & Auto-Enter New Trend on Flip
+input group "=== Tight Initial SL & Wave Trailing Stop ==="
+input double InpInitialSL_USD         = 1.00;    // Tight Initial Stop Loss per Order ($ USD, Limits Whipsaw Loss)
+input double InpTrailStartUSD         = 0.50;    // Profit Distance to Activate Trailing SL ($ USD)
+input double InpTrailDistUSD          = 0.80;    // Tight Trailing SL Distance Behind Price ($ USD)
+input double InpTrailStepUSD          = 0.10;    // Minimum Price Improvement Before Moving SL ($ USD)
+input bool   InpSyncWaveTrailingSL    = true;    // Sync Tight Trailing SL Across Entire Winning Wave
 
-input group "=== Execution & HUD ==="
-input bool   InpManageAllSymbolOrders = true; // Manage Manual Orders on Same Symbol Too
-input ulong  InpMagicNumber      = 777888;  // EA Magic Number
-input ulong  InpSlippagePoints   = 30;      // Max Slippage (Points)
-input bool   InpShowHUD          = true;    // Show On-Chart Status HUD
+input group "=== Instant Opposite Reversal Flip ==="
+input bool   InpEnableFlipStops       = true;    // Keep Opposite Stop Ladder Trailing Behind Active Wave to Catch Reversals
+input double InpFlipStopOffsetUSD     = 1.20;    // Distance of Opposite Flip Stop Ladder Behind Price ($ USD)
 
-//--- Global Objects & Handles
+input group "=== Safety & Execution ==="
+input int    InpMaxSpreadPoints       = 600;     // Max Allowed Spread (Points)
+input double InpMaxMarginUsagePct     = 75.0;    // Stop Adding Pyramid Orders if Used Margin > % of Equity
+input bool   InpManageAllSymbolOrders = false;   // Manage Manual Orders on Same Symbol Too
+input ulong  InpMagicNumber           = 777888;  // EA Magic Number
+input ulong  InpSlippagePoints        = 30;      // Max Slippage (Points)
+input bool   InpShowHUD               = true;    // Show On-Chart Status HUD
+
+//--- Global Objects
 CTrade        g_trade;
 CPositionInfo g_pos;
+COrderInfo    g_ord;
 CSymbolInfo   g_sym;
 
-int      g_hEmaFast       = INVALID_HANDLE;
-int      g_hEmaSlow       = INVALID_HANDLE;
-datetime g_lastEntryTime  = 0;
-datetime g_cutLossUntil   = 0;
-double   g_initialCapital = 0.0;
+SSideState    g_buyState;
+SSideState    g_sellState;
+
+datetime      g_marketClosedUntil = 0;
+int           g_waveCount         = 0;
+bool          g_wasInTrade        = false;
 
 //--- Runtime Mutable Settings (Controllable via Telegram Bridge)
-bool            g_eaEnabled       = true;
-ENUM_TIMEFRAMES g_trendTf         = PERIOD_M5;
-double          g_stepPips        = 100.0;
-double          g_basketProfitUSD = 2.50;
-double          g_cutLossPct      = 20.0;
-bool            g_closeOnFlip     = true;
-double          g_baseLot         = 0.01;
+bool          g_eaEnabled         = true;
+double        g_fixedLot          = 0.05;
 
-string   HUD_PREFIX  = "AOT_HUD_";
-string   STATE_FILE  = "ea_state.txt";
-string   CMD_FILE    = "ea_cmd.txt";
-string   NOTIFY_FILE = "ea_notify.txt";
+string        HUD_PREFIX          = "AOT_HUD_";
+string        STATE_FILE          = "ea_state.txt";
+string        CMD_FILE            = "ea_cmd.txt";
+string        NOTIFY_FILE         = "ea_notify.txt";
 
 //+------------------------------------------------------------------+
-//| Helper: Recreate EMA Handles When Timeframe Changes              |
-//+------------------------------------------------------------------+
-bool InitTrendIndicators(const ENUM_TIMEFRAMES tf)
-{
-   if(g_hEmaFast != INVALID_HANDLE) IndicatorRelease(g_hEmaFast);
-   if(g_hEmaSlow != INVALID_HANDLE) IndicatorRelease(g_hEmaSlow);
-
-   g_trendTf  = tf;
-   g_hEmaFast = iMA(_Symbol, g_trendTf, InpEmaFast, 0, MODE_EMA, PRICE_CLOSE);
-   g_hEmaSlow = iMA(_Symbol, g_trendTf, InpEmaSlow, 0, MODE_EMA, PRICE_CLOSE);
-   return (g_hEmaFast != INVALID_HANDLE && g_hEmaSlow != INVALID_HANDLE);
-}
-
-//+------------------------------------------------------------------+
-//| Helper: Get 1 Pip Size in Price Units                            |
-//+------------------------------------------------------------------+
-double GetPipSize()
-{
-   int    digits = g_sym.Digits();
-   double point  = g_sym.Point();
-   if(digits == 3 || digits == 5)
-      return point * 10.0;
-   return point;
-}
-
-//+------------------------------------------------------------------+
-//| Helper: Determine Current Trend (+1 Bull, -1 Bear, 0 Neutral)    |
-//+------------------------------------------------------------------+
-int GetTrendDirection()
-{
-   double fast[], slow[];
-   ArraySetAsSeries(fast, true);
-   ArraySetAsSeries(slow, true);
-
-   if(CopyBuffer(g_hEmaFast, 0, 0, 2, fast) < 2) return 0;
-   if(CopyBuffer(g_hEmaSlow, 0, 0, 2, slow) < 2) return 0;
-
-   if(fast[0] > slow[0]) return  1;
-   if(fast[0] < slow[0]) return -1;
-   return 0;
-}
-
-//+------------------------------------------------------------------+
-//| Helper: Check if Position is Managed by This EA                  |
+//| Helper: Ownership Checks                                         |
 //+------------------------------------------------------------------+
 bool IsManagedPosition()
 {
    if(g_pos.Symbol() != _Symbol) return false;
    if(InpManageAllSymbolOrders)  return true;
-   return (g_pos.Magic() == InpMagicNumber);
+   return (g_pos.Magic() == (long)InpMagicNumber);
+}
+
+bool IsManagedOrder()
+{
+   if(g_ord.Symbol() != _Symbol) return false;
+   if(InpManageAllSymbolOrders)  return true;
+   return (g_ord.Magic() == (long)InpMagicNumber);
 }
 
 //+------------------------------------------------------------------+
-//| Helper: Collect Basket Stats                                     |
+//| Helper: Transient Retcode Check                                  |
 //+------------------------------------------------------------------+
-void GetBasketStats(int &outCount, int &outNetDir, double &outTotalLots,
-                    double &outTotalProfit, double &outLastOpenPrice, double &outLastLot)
+bool IsTransientError(const uint retcode)
 {
-   outCount         = 0;
-   outNetDir        = 0;
-   outTotalLots     = 0.0;
-   outTotalProfit   = 0.0;
-   outLastOpenPrice = 0.0;
-   outLastLot       = g_baseLot;
-
-   datetime latestTime = 0;
-
-   for(int i = PositionsTotal() - 1; i >= 0; i--)
-   {
-      if(!g_pos.SelectByIndex(i)) continue;
-      if(!IsManagedPosition()) continue;
-
-      outCount++;
-      outNetDir       = (g_pos.PositionType() == POSITION_TYPE_BUY) ? 1 : -1;
-      outTotalLots   += g_pos.Volume();
-      outTotalProfit += g_pos.Profit() + g_pos.Swap() + g_pos.Commission();
-
-      if(g_pos.Time() >= latestTime)
-      {
-         latestTime       = g_pos.Time();
-         outLastOpenPrice = g_pos.PriceOpen();
-         outLastLot       = g_pos.Volume();
-      }
-   }
-}
-
-//+------------------------------------------------------------------+
-//| Helper: Close All Managed Positions                              |
-//+------------------------------------------------------------------+
-int CloseAllMagicPositions(const string reason)
-{
-   int closed = 0;
-   for(int i = PositionsTotal() - 1; i >= 0; i--)
-   {
-      if(!g_pos.SelectByIndex(i)) continue;
-      if(IsManagedPosition())
-      {
-         if(g_trade.PositionClose(g_pos.Ticket(), InpSlippagePoints))
-            closed++;
-      }
-   }
-   if(closed > 0)
-      PrintFormat("[AlwaysOnTrend] Closed %d positions (%s)", closed, reason);
-   return closed;
+   return (retcode == TRADE_RETCODE_REQUOTE           ||
+           retcode == TRADE_RETCODE_PRICE_CHANGED     ||
+           retcode == TRADE_RETCODE_PRICE_OFF         ||
+           retcode == TRADE_RETCODE_TIMEOUT           ||
+           retcode == TRADE_RETCODE_CONNECTION        ||
+           retcode == TRADE_RETCODE_TOO_MANY_REQUESTS);
 }
 
 //+------------------------------------------------------------------+
 //| Helper: Normalize Lot Size                                       |
 //+------------------------------------------------------------------+
-double NormalizeLot(const double rawLot)
+double NormalizeLotSize(double lots)
 {
    double minLot  = g_sym.LotsMin();
-   double maxLot  = MathMin(g_sym.LotsMax(), InpMaxLot);
+   double maxLot  = g_sym.LotsMax();
    double lotStep = g_sym.LotsStep();
+   if(lotStep <= 0.0) lotStep = 0.01;
 
-   double clamped = MathMax(minLot, MathMin(maxLot, rawLot));
-   double steps   = MathRound(clamped / lotStep);
-   double lot     = steps * lotStep;
-   lot = MathMax(minLot, MathMin(maxLot, lot));
-   return NormalizeDouble(lot, 2);
+   lots = MathRound(lots / lotStep) * lotStep;
+   lots = MathMax(minLot, MathMin(maxLot, lots));
+
+   int volDigits = 2;
+   if(lotStep >= 1.0)       volDigits = 0;
+   else if(lotStep >= 0.1)  volDigits = 1;
+   else if(lotStep >= 0.01) volDigits = 2;
+   else                     volDigits = 3;
+
+   return NormalizeDouble(lots, volDigits);
 }
 
 //+------------------------------------------------------------------+
-//| Bridge: Append Notification Line for Telegram Bot                |
+//| Helper: Check Margin Capacity Before Adding Another Order        |
 //+------------------------------------------------------------------+
-void PushNotify(const string msg)
+bool HasMarginCapacity(const ENUM_ORDER_TYPE orderType, const double lots, const double price)
 {
-   int h = FileOpen(NOTIFY_FILE, FILE_WRITE | FILE_READ | FILE_TXT | FILE_ANSI);
-   if(h != INVALID_HANDLE)
+   double equity     = AccountInfoDouble(ACCOUNT_EQUITY);
+   double usedMargin = AccountInfoDouble(ACCOUNT_MARGIN);
+   double freeMargin = AccountInfoDouble(ACCOUNT_MARGIN_FREE);
+   if(equity <= 0.0) return false;
+
+   ENUM_ORDER_TYPE mType = (orderType == ORDER_TYPE_BUY_STOP || orderType == ORDER_TYPE_BUY)
+                           ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
+   double reqMargin = 0.0;
+   if(!OrderCalcMargin(mType, _Symbol, lots, price, reqMargin))
+      return false;
+
+   if(reqMargin > freeMargin * 0.90)
+      return false;
+   if(((usedMargin + reqMargin) / equity) * 100.0 > InpMaxMarginUsagePct)
+      return false;
+
+   return true;
+}
+
+//+------------------------------------------------------------------+
+//| Helper: Compute Live State for BUY (+1) or SELL (-1) Side        |
+//+------------------------------------------------------------------+
+void ComputeSideState(const int direction, SSideState &out)
+{
+   out.Reset();
+   ENUM_POSITION_TYPE posType = (direction > 0) ? POSITION_TYPE_BUY : POSITION_TYPE_SELL;
+   ENUM_ORDER_TYPE    ordType = (direction > 0) ? ORDER_TYPE_BUY_STOP : ORDER_TYPE_SELL_STOP;
+
+   double weightedSum = 0.0;
+
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
    {
-      FileSeek(h, 0, SEEK_END);
-      FileWriteString(h, msg + "\n");
-      FileClose(h);
+      if(!g_pos.SelectByIndex(i)) continue;
+      if(!IsManagedPosition())    continue;
+      if(g_pos.PositionType() != posType) continue;
+
+      double vol = g_pos.Volume();
+      double op  = g_pos.PriceOpen();
+
+      out.posCount++;
+      out.totalLots   += vol;
+      out.floatingPnL += g_pos.Profit() + g_pos.Swap() + g_pos.Commission();
+      weightedSum     += op * vol;
+
+      if(out.highestEntry == 0.0 || op > out.highestEntry) out.highestEntry = op;
+      if(out.lowestEntry  == 0.0 || op < out.lowestEntry)  out.lowestEntry  = op;
+   }
+
+   if(out.totalLots > 0.0)
+      out.weightedAvgEntry = weightedSum / out.totalLots;
+
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+   {
+      if(!g_ord.SelectByIndex(i)) continue;
+      if(!IsManagedOrder())       continue;
+      if(g_ord.OrderType() != ordType) continue;
+
+      double p = g_ord.PriceOpen();
+      out.pendingCount++;
+      if(out.highestPending == 0.0 || p > out.highestPending) out.highestPending = p;
+      if(out.lowestPending  == 0.0 || p < out.lowestPending)  out.lowestPending  = p;
    }
 }
 
 //+------------------------------------------------------------------+
-//| Bridge: Write Live EA State for Telegram Bot                     |
+//| Helper: Cancel Pending Stop Orders by Type                       |
+//+------------------------------------------------------------------+
+void CancelPendingByType(const ENUM_ORDER_TYPE orderType)
+{
+   for(int i = OrdersTotal() - 1; i >= 0; i--)
+   {
+      if(!g_ord.SelectByIndex(i)) continue;
+      if(!IsManagedOrder())       continue;
+      if(g_ord.OrderType() != orderType) continue;
+
+      ulong tkt = g_ord.Ticket();
+      for(int attempt = 1; attempt <= 3; attempt++)
+      {
+         if(g_trade.OrderDelete(tkt)) break;
+         uint ret = g_trade.ResultRetcode();
+         if(ret == TRADE_RETCODE_MARKET_CLOSED)
+         {
+            g_marketClosedUntil = TimeCurrent() + 60;
+            return;
+         }
+         if(!IsTransientError(ret)) break;
+         Sleep(50 * attempt);
+      }
+   }
+}
+
+void CancelAllManagedPendings()
+{
+   CancelPendingByType(ORDER_TYPE_BUY_STOP);
+   CancelPendingByType(ORDER_TYPE_SELL_STOP);
+}
+
+//+------------------------------------------------------------------+
+//| Helper: Close All Managed Positions & Pendings                   |
+//+------------------------------------------------------------------+
+int CloseAllMagicPositions(const string reason)
+{
+   CancelAllManagedPendings();
+   int closed = 0;
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      if(!g_pos.SelectByIndex(i)) continue;
+      if(!IsManagedPosition())    continue;
+
+      ulong tkt = g_pos.Ticket();
+      for(int attempt = 1; attempt <= 3; attempt++)
+      {
+         if(g_trade.PositionClose(tkt, InpSlippagePoints))
+         {
+            closed++;
+            break;
+         }
+         uint ret = g_trade.ResultRetcode();
+         if(ret == TRADE_RETCODE_MARKET_CLOSED)
+         {
+            g_marketClosedUntil = TimeCurrent() + 60;
+            return closed;
+         }
+         if(!IsTransientError(ret)) break;
+         Sleep(50 * attempt);
+      }
+   }
+   CancelAllManagedPendings();
+   if(closed > 0)
+      PrintFormat("[PositivePyramid] Closed %d positions (%s)", closed, reason);
+   return closed;
+}
+
+//+------------------------------------------------------------------+
+//| Helper: Place Single Validated Stop Order (Fixed Lot + Tight SL) |
+//+------------------------------------------------------------------+
+bool PlacePyramidStop(const ENUM_ORDER_TYPE orderType, double &ioPrice, const string tag)
+{
+   double lots = NormalizeLotSize(g_fixedLot);
+   if(lots <= 0.0) return false;
+
+   double point       = g_sym.Point();
+   int    digits      = g_sym.Digits();
+   int    stopsPts    = (int)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+   int    freezePts   = (int)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_FREEZE_LEVEL);
+   double minStopDist = (double)MathMax(stopsPts + 10, freezePts + 10) * point;
+   bool   isBuy       = (orderType == ORDER_TYPE_BUY_STOP);
+
+   for(int attempt = 1; attempt <= 3; attempt++)
+   {
+      g_sym.RefreshRates();
+      double bid   = g_sym.Bid();
+      double ask   = g_sym.Ask();
+      double price = ioPrice;
+
+      if(isBuy)
+      {
+         if(price < ask + minStopDist)
+            price = ask + minStopDist;
+      }
+      else
+      {
+         if(price > bid - minStopDist)
+            price = bid - minStopDist;
+      }
+      price = NormalizeDouble(price, digits);
+
+      if(!HasMarginCapacity(orderType, lots, price))
+         return false;
+
+      // Tight initial SL to cap whipsaw losses cleanly (TP = 0 for infinite positive run)
+      double sl = 0.0;
+      if(InpInitialSL_USD > 0.0)
+      {
+         double slDist = MathMax(InpInitialSL_USD, minStopDist + 5.0 * point);
+         sl = isBuy ? NormalizeDouble(price - slDist, digits)
+                    : NormalizeDouble(price + slDist, digits);
+      }
+
+      bool ok = isBuy
+                ? g_trade.BuyStop(lots, price, _Symbol, sl, 0.0, ORDER_TIME_GTC, 0, tag)
+                : g_trade.SellStop(lots, price, _Symbol, sl, 0.0, ORDER_TIME_GTC, 0, tag);
+
+      uint ret = g_trade.ResultRetcode();
+      if(ok && (ret == TRADE_RETCODE_DONE || ret == TRADE_RETCODE_PLACED))
+      {
+         ioPrice = price;
+         return true;
+      }
+
+      if(ret == TRADE_RETCODE_MARKET_CLOSED)
+      {
+         g_marketClosedUntil = TimeCurrent() + 60;
+         return false;
+      }
+      if(!IsTransientError(ret) && ret != TRADE_RETCODE_INVALID_PRICE && ret != TRADE_RETCODE_INVALID_STOPS)
+         return false;
+
+      minStopDist += 10.0 * point;
+      Sleep(50 * attempt);
+   }
+   return false;
+}
+
+//+------------------------------------------------------------------+
+//| Engine 1: Maintain Stacked Pyramid Stops in Winning Direction    |
+//+------------------------------------------------------------------+
+void MaintainPyramidQueue(const int direction, const SSideState &state, const double firstOffsetUSD)
+{
+   if(InpPendingQueueCount <= 0) return;
+
+   // Respect Max Open Positions cap
+   int roomForNew = InpMaxOpenPositions - state.posCount;
+   if(roomForNew <= 0)
+   {
+      if(state.pendingCount > 0)
+         CancelPendingByType((direction > 0) ? ORDER_TYPE_BUY_STOP : ORDER_TYPE_SELL_STOP);
+      return;
+   }
+
+   int targetPendings = MathMin(InpPendingQueueCount, roomForNew);
+   if(state.pendingCount >= targetPendings)
+      return;
+
+   ENUM_ORDER_TYPE orderType = (direction > 0) ? ORDER_TYPE_BUY_STOP : ORDER_TYPE_SELL_STOP;
+   double point       = g_sym.Point();
+   int    digits      = g_sym.Digits();
+   int    stopsPts    = (int)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+   double minStopDist = (double)(stopsPts + 15) * point;
+   double stepUSD     = MathMax(InpPyramidStepUSD, minStopDist);
+
+   g_sym.RefreshRates();
+   double ask = g_sym.Ask();
+   double bid = g_sym.Bid();
+
+   double nextPrice = 0.0;
+   if(direction > 0)
+   {
+      double anchor = MathMax(ask + MathMax(firstOffsetUSD, minStopDist),
+                              (state.highestPending > 0.0) ? (state.highestPending + stepUSD) : 0.0);
+      if(state.highestEntry > 0.0 && anchor < state.highestEntry + stepUSD)
+         anchor = state.highestEntry + stepUSD;
+      nextPrice = NormalizeDouble(anchor, digits);
+   }
+   else
+   {
+      double minBelow = bid - MathMax(firstOffsetUSD, minStopDist);
+      double anchor   = (state.lowestPending > 0.0) ? MathMin(minBelow, state.lowestPending - stepUSD) : minBelow;
+      if(state.lowestEntry > 0.0 && anchor > state.lowestEntry - stepUSD)
+         anchor = state.lowestEntry - stepUSD;
+      nextPrice = NormalizeDouble(anchor, digits);
+   }
+
+   int toPlace = targetPendings - state.pendingCount;
+   for(int k = 0; k < toPlace; k++)
+   {
+      double p = nextPrice;
+      string tag = (direction > 0) ? "PYR_BUY" : "PYR_SELL";
+      if(!PlacePyramidStop(orderType, p, tag))
+         break;
+      nextPrice = (direction > 0) ? NormalizeDouble(p + stepUSD, digits)
+                                  : NormalizeDouble(p - stepUSD, digits);
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Engine 2: Tight Trailing Stop Loss (Per-Order & Wave Sync)       |
+//+------------------------------------------------------------------+
+void ManageWaveTrailingSL(const int direction, const SSideState &state)
+{
+   if(state.posCount <= 0 || InpTrailDistUSD <= 0.0)
+      return;
+
+   double point       = g_sym.Point();
+   int    digits      = g_sym.Digits();
+   int    stopsPts    = (int)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL);
+   int    freezePts   = (int)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_FREEZE_LEVEL);
+   double minStopDist = (double)MathMax(stopsPts + 10, freezePts + 10) * point;
+   double trailDist   = MathMax(InpTrailDistUSD, minStopDist + 5.0 * point);
+   double trailStep   = MathMax(InpTrailStepUSD, point * 2.0);
+
+   g_sym.RefreshRates();
+   double bid = g_sym.Bid();
+   double ask = g_sym.Ask();
+
+   ENUM_POSITION_TYPE posType = (direction > 0) ? POSITION_TYPE_BUY : POSITION_TYPE_SELL;
+
+   // Check if the wave as a whole is in profit enough to sync trailing SL across all stacked orders
+   bool waveInProfit = false;
+   if(InpSyncWaveTrailingSL && state.weightedAvgEntry > 0.0)
+   {
+      double waveProfitDist = (direction > 0) ? (bid - state.weightedAvgEntry)
+                                              : (state.weightedAvgEntry - ask);
+      if(waveProfitDist >= InpTrailStartUSD)
+         waveInProfit = true;
+   }
+
+   for(int i = PositionsTotal() - 1; i >= 0; i--)
+   {
+      if(!g_pos.SelectByIndex(i)) continue;
+      if(!IsManagedPosition())    continue;
+      if(g_pos.PositionType() != posType) continue;
+
+      ulong  tkt   = g_pos.Ticket();
+      double op    = g_pos.PriceOpen();
+      double curSL = g_pos.StopLoss();
+      double curTP = g_pos.TakeProfit();
+
+      double posProfitDist = (direction > 0) ? (bid - op) : (op - ask);
+      if(!waveInProfit && posProfitDist < InpTrailStartUSD)
+         continue;
+
+      double candidateSL = (direction > 0) ? NormalizeDouble(bid - trailDist, digits)
+                                           : NormalizeDouble(ask + trailDist, digits);
+
+      // Protect against invalid stops
+      if(direction > 0 && candidateSL > bid - minStopDist)
+         candidateSL = NormalizeDouble(bid - minStopDist, digits);
+      if(direction < 0 && candidateSL < ask + minStopDist)
+         candidateSL = NormalizeDouble(ask + minStopDist, digits);
+
+      bool shouldMove = false;
+      if(direction > 0)
+         shouldMove = (curSL == 0.0 || candidateSL >= curSL + trailStep);
+      else
+         shouldMove = (curSL == 0.0 || candidateSL <= curSL - trailStep);
+
+      if(shouldMove)
+         g_trade.PositionModify(tkt, candidateSL, curTP);
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Bridge: Write Live State for Telegram Bot                        |
 //+------------------------------------------------------------------+
 void WriteStateFile()
 {
+   if(MQLInfoInteger(MQL_TESTER)) return;
    g_sym.RefreshRates();
-   int trend = GetTrendDirection();
-   string trendStr = (trend == 1) ? "BULLISH (BUY)" : ((trend == -1) ? "BEARISH (SELL)" : "NEUTRAL");
 
-   int    posCount = 0, netDir = 0;
-   double totalLots = 0.0, floatPnL = 0.0, lastOpen = 0.0, lastLot = g_baseLot;
-   GetBasketStats(posCount, netDir, totalLots, floatPnL, lastOpen, lastLot);
+   ComputeSideState(1,  g_buyState);
+   ComputeSideState(-1, g_sellState);
 
-   double balance     = AccountInfoDouble(ACCOUNT_BALANCE);
-   double equity      = AccountInfoDouble(ACCOUNT_EQUITY);
-   double freeMargin  = AccountInfoDouble(ACCOUNT_MARGIN_FREE);
-   double cutLossUSD  = g_initialCapital * (g_cutLossPct / 100.0);
-   double equityFloor = g_initialCapital - cutLossUSD;
+   int    posCount   = g_buyState.posCount + g_sellState.posCount;
+   double totalLots  = g_buyState.totalLots + g_sellState.totalLots;
+   double floatPnL   = g_buyState.floatingPnL + g_sellState.floatingPnL;
+   double balance    = AccountInfoDouble(ACCOUNT_BALANCE);
+   double equity     = AccountInfoDouble(ACCOUNT_EQUITY);
+   double freeMargin = AccountInfoDouble(ACCOUNT_MARGIN_FREE);
 
    int h = FileOpen(STATE_FILE, FILE_WRITE | FILE_TXT | FILE_ANSI);
    if(h == INVALID_HANDLE) return;
@@ -227,53 +502,66 @@ void WriteStateFile()
    string data = StringFormat(
       "symbol=%s\n"
       "ea_enabled=%s\n"
-      "trend=%s\n"
-      "trend_tf=%s\n"
+      "round_num=%d\n"
       "bid=%.3f\n"
       "ask=%.3f\n"
       "spread=%d\n"
       "balance=%.2f\n"
       "equity=%.2f\n"
       "free_margin=%.2f\n"
+      "buy_pos=%d\n"
+      "buy_lots=%.2f\n"
+      "buy_pnl=%.2f\n"
+      "buy_stops=%d\n"
+      "sell_pos=%d\n"
+      "sell_lots=%.2f\n"
+      "sell_pnl=%.2f\n"
+      "sell_stops=%d\n"
       "pos_count=%d\n"
       "max_pos=%d\n"
       "total_lots=%.2f\n"
       "float_pnl=%.2f\n"
-      "basket_tp=%.2f\n"
-      "cut_loss_pct=%.0f\n"
-      "cut_loss_usd=%.2f\n"
-      "equity_floor=%.2f\n"
-      "step_pips=%.0f\n"
-      "close_on_flip=%s\n"
+      "profit_locked=NO\n"
+      "locked_floor=0.00\n"
+      "peak_pnl=0.00\n"
+      "basket_tp=0.00\n"
+      "cut_loss_pct=0\n"
+      "cut_loss_usd=0.00\n"
+      "equity_floor=0.00\n"
+      "step_pips=%.2f\n"
+      "first_offset=%.2f\n"
       "base_lot=%.2f\n",
       _Symbol,
       g_eaEnabled ? "RUNNING" : "PAUSED",
-      trendStr,
-      EnumToString(g_trendTf),
+      g_waveCount,
       g_sym.Bid(),
       g_sym.Ask(),
       g_sym.Spread(),
       balance,
       equity,
       freeMargin,
+      g_buyState.posCount,
+      g_buyState.totalLots,
+      g_buyState.floatingPnL,
+      g_buyState.pendingCount,
+      g_sellState.posCount,
+      g_sellState.totalLots,
+      g_sellState.floatingPnL,
+      g_sellState.pendingCount,
       posCount,
-      InpMaxPositions,
+      InpMaxOpenPositions,
       totalLots,
       floatPnL,
-      g_basketProfitUSD,
-      g_cutLossPct,
-      cutLossUSD,
-      equityFloor,
-      g_stepPips,
-      g_closeOnFlip ? "ON" : "OFF",
-      g_baseLot);
+      InpPyramidStepUSD,
+      InpFirstStopOffsetUSD,
+      g_fixedLot);
 
    FileWriteString(h, data);
    FileClose(h);
 }
 
 //+------------------------------------------------------------------+
-//| Bridge: Process Commands Written by Telegram Bot                 |
+//| Bridge: Process Telegram Bot Commands                            |
 //+------------------------------------------------------------------+
 void ProcessCommandFile()
 {
@@ -293,79 +581,42 @@ void ProcessCommandFile()
    if(cmd == "cb_on")           g_eaEnabled = true;
    else if(cmd == "cb_off")     g_eaEnabled = false;
    else if(cmd == "cb_closeall")
-   {
-      int closed = CloseAllMagicPositions("Telegram Close All");
-      PushNotify(StringFormat("Closed %d positions via Telegram.", closed));
-   }
-   else if(cmd == "cb_tf_m1")   InitTrendIndicators(PERIOD_M1);
-   else if(cmd == "cb_tf_m5")   InitTrendIndicators(PERIOD_M5);
-   else if(cmd == "cb_tf_m15")  InitTrendIndicators(PERIOD_M15);
-   else if(cmd == "cb_tp_1")    g_basketProfitUSD = 1.0;
-   else if(cmd == "cb_tp_25")   g_basketProfitUSD = 2.5;
-   else if(cmd == "cb_tp_5")    g_basketProfitUSD = 5.0;
-   else if(cmd == "cb_st_50")   g_stepPips = 50.0;
-   else if(cmd == "cb_st_100")  g_stepPips = 100.0;
-   else if(cmd == "cb_st_200")  g_stepPips = 200.0;
-   else if(cmd == "cb_cl_10")   g_cutLossPct = 10.0;
-   else if(cmd == "cb_cl_20")   g_cutLossPct = 20.0;
-   else if(cmd == "cb_cl_30")   g_cutLossPct = 30.0;
-   else if(cmd == "cb_flip")    g_closeOnFlip = !g_closeOnFlip;
-   else if(StringFind(cmd, "/tp ") == 0)
-   {
-      double v = StringToDouble(StringSubstr(cmd, 4));
-      if(v > 0.0) g_basketProfitUSD = v;
-   }
-   else if(StringFind(cmd, "/cl ") == 0)
-   {
-      double v = StringToDouble(StringSubstr(cmd, 4));
-      if(v >= 0.0) g_cutLossPct = v;
-   }
-   else if(StringFind(cmd, "/step ") == 0)
-   {
-      double v = StringToDouble(StringSubstr(cmd, 6));
-      if(v > 0.0) g_stepPips = v;
-   }
+      CloseAllMagicPositions("Telegram Close All");
    else if(StringFind(cmd, "/lot ") == 0)
    {
       double v = StringToDouble(StringSubstr(cmd, 5));
-      if(v > 0.0) g_baseLot = NormalizeLot(v);
+      if(v > 0.0) g_fixedLot = v;
    }
 
    WriteStateFile();
 }
 
 //+------------------------------------------------------------------+
-//| Helper: Update On-Chart Cyber HUD                                |
+//| Helper: On-Chart Cyber HUD                                       |
 //+------------------------------------------------------------------+
-void UpdateHUD(const int trend, const int posCount, const double totalLots,
-               const double floatPnL, const long spreadPts, const bool algoOk,
-               const double cutLossUSD, const double equityFloor)
+void UpdateHUD(const long spreadPts, const bool algoOk)
 {
-   if(!InpShowHUD) return;
+   if(!InpShowHUD || MQLInfoInteger(MQL_TESTER)) return;
 
-   string trendStr = (trend == 1) ? "BULLISH (BUY)" : ((trend == -1) ? "BEARISH (SELL)" : "NEUTRAL");
-   color  trendClr = (trend == 1) ? clrLime : ((trend == -1) ? clrTomato : clrGold);
-   color  pnlClr   = (floatPnL >= 0.0) ? clrLime : clrOrangeRed;
+   double totalFloat = g_buyState.floatingPnL + g_sellState.floatingPnL;
+   color  pnlClr     = (totalFloat >= 0.0) ? clrLime : clrOrangeRed;
 
-   string statusLine = "ALWAYS-ON TELEGRAM EA v3.1 [ON]";
-   if(!algoOk)
-      statusLine = "ALGO TRADING OFF! (PRESS CTRL+E)";
-   else if(!g_eaEnabled)
-      statusLine = "PAUSED VIA TELEGRAM";
-   else if(TimeCurrent() < g_cutLossUntil)
-      statusLine = StringFormat("CUT LOSS COOLDOWN (%ds)", (int)(g_cutLossUntil - TimeCurrent()));
+   string statusLine = StringFormat("POSITIVE PYRAMID V6.0 [WAVE #%d]", g_waveCount);
+   if(!algoOk)          statusLine = "ALGO TRADING OFF! (PRESS CTRL+E)";
+   else if(!g_eaEnabled) statusLine = "PAUSED VIA TELEGRAM";
 
    string lines[6];
    lines[0] = statusLine;
-   lines[1] = StringFormat("TREND (%s): %s | STEP: %.0f pts",
-                           EnumToString(g_trendTf), trendStr, g_stepPips);
-   lines[2] = StringFormat("POS    : %d / %d | LOTS: %.2f", posCount, InpMaxPositions, totalLots);
-   lines[3] = StringFormat("PNL    : $%.2f / Target +$%.2f", floatPnL, g_basketProfitUSD);
-   lines[4] = (g_cutLossPct > 0.0)
-              ? StringFormat("CUTLOSS: -$%.2f (%.0f%% of $%.0f) | Floor $%.2f",
-                             cutLossUSD, g_cutLossPct, g_initialCapital, equityFloor)
-              : "CUTLOSS: DISABLED";
-   lines[5] = StringFormat("SPREAD : %d pts | EQUITY: $%.2f", spreadPts, AccountInfoDouble(ACCOUNT_EQUITY));
+   lines[1] = StringFormat("BUY  : Pos:%d (%.2fL) Stops:%d | $%+.2f",
+                           g_buyState.posCount, g_buyState.totalLots, g_buyState.pendingCount, g_buyState.floatingPnL);
+   lines[2] = StringFormat("SELL : Pos:%d (%.2fL) Stops:%d | $%+.2f",
+                           g_sellState.posCount, g_sellState.totalLots, g_sellState.pendingCount, g_sellState.floatingPnL);
+   lines[3] = StringFormat("PYR  : Fixed %.2fL | Step:$%.2f | Offset:$%.2f | Max:%d",
+                           g_fixedLot, InpPyramidStepUSD, InpFirstStopOffsetUSD, InpMaxOpenPositions);
+   lines[4] = StringFormat("TRAIL: InitSL:$%.2f | Start:$%.2f | Trail:$%.2f | Flip:$%.2f",
+                           InpInitialSL_USD, InpTrailStartUSD, InpTrailDistUSD, InpFlipStopOffsetUSD);
+   lines[5] = StringFormat("FLOAT: $%+.2f | SPREAD:%d | EQ:$%.2f",
+                           totalFloat, spreadPts, AccountInfoDouble(ACCOUNT_EQUITY));
 
    if(ObjectFind(0, HUD_PREFIX + "BG") < 0)
    {
@@ -373,8 +624,8 @@ void UpdateHUD(const int trend, const int posCount, const double totalLots,
       ObjectSetInteger(0, HUD_PREFIX + "BG", OBJPROP_CORNER, CORNER_LEFT_UPPER);
       ObjectSetInteger(0, HUD_PREFIX + "BG", OBJPROP_XDISTANCE, 12);
       ObjectSetInteger(0, HUD_PREFIX + "BG", OBJPROP_YDISTANCE, 24);
-      ObjectSetInteger(0, HUD_PREFIX + "BG", OBJPROP_XSIZE, 400);
-      ObjectSetInteger(0, HUD_PREFIX + "BG", OBJPROP_YSIZE, 135);
+      ObjectSetInteger(0, HUD_PREFIX + "BG", OBJPROP_XSIZE, 440);
+      ObjectSetInteger(0, HUD_PREFIX + "BG", OBJPROP_YSIZE, 136);
       ObjectSetInteger(0, HUD_PREFIX + "BG", OBJPROP_BGCOLOR, C'16,20,28');
       ObjectSetInteger(0, HUD_PREFIX + "BG", OBJPROP_BORDER_COLOR, clrAqua);
       ObjectSetInteger(0, HUD_PREFIX + "BG", OBJPROP_BORDER_TYPE, BORDER_FLAT);
@@ -394,43 +645,38 @@ void UpdateHUD(const int trend, const int posCount, const double totalLots,
       }
       ObjectSetString(0, name, OBJPROP_TEXT, lines[i]);
       color c = clrWhiteSmoke;
-      if(i == 0)      c = (algoOk && g_eaEnabled && TimeCurrent() >= g_cutLossUntil) ? clrAqua : clrRed;
-      else if(i == 1) c = trendClr;
-      else if(i == 3) c = pnlClr;
-      else if(i == 4) c = clrOrange;
+      if(i == 0)      c = (algoOk && g_eaEnabled) ? clrAqua : clrRed;
+      else if(i == 1) c = clrDeepSkyBlue;
+      else if(i == 2) c = clrSalmon;
+      else if(i == 5) c = pnlClr;
       ObjectSetInteger(0, name, OBJPROP_COLOR, c);
    }
 }
 
 //+------------------------------------------------------------------+
-//| Expert initialization                                            |
+//| Expert Initialization                                            |
 //+------------------------------------------------------------------+
 int OnInit()
 {
-   if(!g_sym.Name(_Symbol))
-      return INIT_FAILED;
+   if(!g_sym.Name(_Symbol)) return INIT_FAILED;
    g_sym.Refresh();
+
+   if(InpFixedLot <= 0.0 || InpPyramidStepUSD <= 0.0 || InpPendingQueueCount <= 0)
+   {
+      Print("[PositivePyramid v6.0] ERROR: Invalid input parameters.");
+      return INIT_PARAMETERS_INCORRECT;
+   }
 
    g_trade.SetExpertMagicNumber(InpMagicNumber);
    g_trade.SetDeviationInPoints(InpSlippagePoints);
    g_trade.SetTypeFillingBySymbol(_Symbol);
 
-   g_eaEnabled       = true;
-   g_stepPips        = InpStepPips;
-   g_basketProfitUSD = InpBasketProfitUSD;
-   g_cutLossPct      = InpCutLossPctOfCapital;
-   g_closeOnFlip     = InpCloseOnTrendFlip;
-   g_baseLot         = InpBaseLot;
-
-   if(!InitTrendIndicators(InpTrendTimeframe))
-   {
-      Print("[AlwaysOnTrend] ERROR: Failed to create EMA handles.");
-      return INIT_FAILED;
-   }
-
-   g_initialCapital = (InpCustomInitialCapital > 0.0)
-                      ? InpCustomInitialCapital
-                      : AccountInfoDouble(ACCOUNT_BALANCE);
+   g_eaEnabled  = true;
+   g_fixedLot   = InpFixedLot;
+   g_waveCount  = 0;
+   g_wasInTrade = false;
+   g_buyState.Reset();
+   g_sellState.Reset();
 
    if(!MQLInfoInteger(MQL_TESTER))
    {
@@ -438,24 +684,22 @@ int OnInit()
       WriteStateFile();
    }
 
-   PrintFormat("[AlwaysOnTrend v3.1] Initialized on %s | TF=%s | InitCap=$%.2f",
-               _Symbol, EnumToString(g_trendTf), g_initialCapital);
+   PrintFormat("[PositivePyramid v6.0] Ready on %s | FixedLot=%.2f | Step=$%.2f | Trail=$%.2f",
+               _Symbol, g_fixedLot, InpPyramidStepUSD, InpTrailDistUSD);
    return INIT_SUCCEEDED;
 }
 
 //+------------------------------------------------------------------+
-//| Expert deinitialization                                          |
+//| Expert Deinitialization                                          |
 //+------------------------------------------------------------------+
 void OnDeinit(const int reason)
 {
    EventKillTimer();
-   if(g_hEmaFast != INVALID_HANDLE) IndicatorRelease(g_hEmaFast);
-   if(g_hEmaSlow != INVALID_HANDLE) IndicatorRelease(g_hEmaSlow);
    ObjectsDeleteAll(0, HUD_PREFIX);
 }
 
 //+------------------------------------------------------------------+
-//| Timer event: Sync State & Process Telegram Commands              |
+//| Timer Event: Sync Telegram Bridge                                |
 //+------------------------------------------------------------------+
 void OnTimer()
 {
@@ -464,105 +708,125 @@ void OnTimer()
 }
 
 //+------------------------------------------------------------------+
-//| Expert tick                                                      |
+//| Expert Tick: Infinite Positive Pyramiding + Trailing + Flip      |
 //+------------------------------------------------------------------+
 void OnTick()
 {
    if(!g_sym.RefreshRates()) return;
 
-   int trend = GetTrendDirection();
-
-   int    posCount = 0, netDir = 0;
-   double totalLots = 0.0, floatPnL = 0.0, lastOpenPrice = 0.0, lastLot = g_baseLot;
-   GetBasketStats(posCount, netDir, totalLots, floatPnL, lastOpenPrice, lastLot);
-
-   double equity      = AccountInfoDouble(ACCOUNT_EQUITY);
-   double cutLossUSD  = g_initialCapital * (g_cutLossPct / 100.0);
-   double equityFloor = g_initialCapital - cutLossUSD;
+   ComputeSideState(1,  g_buyState);
+   ComputeSideState(-1, g_sellState);
 
    long spreadPts = g_sym.Spread();
    bool algoOk    = (bool)TerminalInfoInteger(TERMINAL_TRADE_ALLOWED) &&
                     (bool)MQLInfoInteger(MQL_TRADE_ALLOWED);
 
-   UpdateHUD(trend, posCount, totalLots, floatPnL, spreadPts, algoOk, cutLossUSD, equityFloor);
-
-   if(!algoOk || !g_eaEnabled) return;
-
-   // 1. Capital-Based Cut Loss Check
-   if(g_cutLossPct > 0.0 && posCount > 0 &&
-      (equity <= equityFloor || floatPnL <= -cutLossUSD))
+   if(!algoOk || !g_eaEnabled || TimeCurrent() < g_marketClosedUntil)
    {
-      CloseAllMagicPositions(StringFormat("CUT LOSS (Equity $%.2f <= Floor $%.2f)", equity, equityFloor));
-      PushNotify(StringFormat("CUT LOSS TRIGGERED! Equity: $%.2f | Floor: $%.2f", equity, equityFloor));
-      g_initialCapital = (InpCustomInitialCapital > 0.0)
-                         ? InpCustomInitialCapital
-                         : AccountInfoDouble(ACCOUNT_BALANCE);
-      g_cutLossUntil   = TimeCurrent() + InpCutLossCooldownSec;
+      UpdateHUD(spreadPts, algoOk);
       return;
    }
 
-   // 2. Basket Take Profit: Close all when target profit reached
-   if(posCount > 0 && floatPnL >= g_basketProfitUSD)
+   int totalPos = g_buyState.posCount + g_sellState.posCount;
+   if(totalPos > 0 && !g_wasInTrade)
    {
-      CloseAllMagicPositions(StringFormat("Basket TP $%.2f", floatPnL));
-      PushNotify(StringFormat("BASKET TP CLOSED: +$%.2f", floatPnL));
+      g_wasInTrade = true;
+      g_waveCount++;
+   }
+   else if(totalPos == 0 && g_wasInTrade)
+   {
+      // Wave just finished via Trailing SL -> clean up stale pendings before re-arming around new price
+      g_wasInTrade = false;
+      CancelAllManagedPendings();
+      ComputeSideState(1,  g_buyState);
+      ComputeSideState(-1, g_sellState);
+   }
+
+   // 1. Always Manage Tight Trailing Stop Loss on Active Winning Waves
+   if(g_buyState.posCount > 0)
+      ManageWaveTrailingSL(1, g_buyState);
+   if(g_sellState.posCount > 0)
+      ManageWaveTrailingSL(-1, g_sellState);
+
+   if(spreadPts > InpMaxSpreadPoints)
+   {
+      UpdateHUD(spreadPts, algoOk);
       return;
    }
 
-   // 3. Auto Close & Enter New Trend on Trend Reversal
-   if(g_closeOnFlip && posCount > 0 && trend != 0 && trend != netDir)
+   double ask = g_sym.Ask();
+   double bid = g_sym.Bid();
+
+   // 2. CASE A: FLAT (0 open positions) -> Bi-Directional Breakout Straddle (Buy Stops Above + Sell Stops Below)
+   if(totalPos == 0)
    {
-      CloseAllMagicPositions("Trend Flip");
-      PushNotify(StringFormat("Trend Flipped -> %s", (trend == 1 ? "BULLISH" : "BEARISH")));
-      g_lastEntryTime = 0;
-      GetBasketStats(posCount, netDir, totalLots, floatPnL, lastOpenPrice, lastLot);
+      // Re-center unfilled Buy Stops if price drifted down away from them
+      if(g_buyState.pendingCount > 0 && (g_buyState.lowestPending - ask) > (InpFirstStopOffsetUSD + InpReCenterDriftUSD))
+      {
+         CancelPendingByType(ORDER_TYPE_BUY_STOP);
+         ComputeSideState(1, g_buyState);
+      }
+      // Re-center unfilled Sell Stops if price drifted up away from them
+      if(g_sellState.pendingCount > 0 && (bid - g_sellState.highestPending) > (InpFirstStopOffsetUSD + InpReCenterDriftUSD))
+      {
+         CancelPendingByType(ORDER_TYPE_SELL_STOP);
+         ComputeSideState(-1, g_sellState);
+      }
+
+      MaintainPyramidQueue(1,  g_buyState,  InpFirstStopOffsetUSD);
+      MaintainPyramidQueue(-1, g_sellState, InpFirstStopOffsetUSD);
    }
-
-   // 4. Entry & 100-Point Drawdown Grid Check
-   if(TimeCurrent() < g_cutLossUntil) return;
-   if(trend == 0) return;
-   if(posCount >= InpMaxPositions) return;
-   if(spreadPts > InpMaxSpreadPoints) return;
-   if((TimeCurrent() - g_lastEntryTime) < InpCooldownSeconds) return;
-
-   double pipSize = GetPipSize();
-   double ask     = g_sym.Ask();
-   double bid     = g_sym.Bid();
-
-   int    orderDir = (posCount > 0) ? netDir : trend;
-   double lot      = NormalizeLot(g_baseLot);
-   string comment  = "AlwaysOnTrend";
-
-   if(posCount > 0)
+   // 3. CASE B: BUY WAVE ACTIVE -> Pyramid Infinite BUY STOPs Upward + Trail Opposite SELL STOPs Underneath to Catch Crash
+   else if(g_buyState.posCount > 0 && g_sellState.posCount == 0)
    {
-      double curPrice = (orderDir == 1) ? ask : bid;
-      double diffPips = (orderDir == 1) ? ((curPrice - lastOpenPrice) / pipSize)
-                                        : ((lastOpenPrice - curPrice) / pipSize);
+      MaintainPyramidQueue(1, g_buyState, InpPyramidStepUSD);
 
-      if(diffPips > -g_stepPips)
-         return;
-
-      lot     = NormalizeLot(lastLot * InpGridLotMult);
-      comment = StringFormat("Grid100p #%d", posCount + 1);
+      if(InpEnableFlipStops)
+      {
+         // Keep opposite SELL STOP queue closely trailing below current Bid
+         if(g_sellState.pendingCount > 0 && (bid - g_sellState.highestPending) > (InpFlipStopOffsetUSD + InpReCenterDriftUSD))
+         {
+            CancelPendingByType(ORDER_TYPE_SELL_STOP);
+            ComputeSideState(-1, g_sellState);
+         }
+         MaintainPyramidQueue(-1, g_sellState, InpFlipStopOffsetUSD);
+      }
+      else if(g_sellState.pendingCount > 0)
+      {
+         CancelPendingByType(ORDER_TYPE_SELL_STOP);
+      }
    }
+   // 4. CASE C: SELL WAVE ACTIVE -> Pyramid Infinite SELL STOPs Downward + Trail Opposite BUY STOPs Above to Catch Bounce
+   else if(g_sellState.posCount > 0 && g_buyState.posCount == 0)
+   {
+      MaintainPyramidQueue(-1, g_sellState, InpPyramidStepUSD);
 
-   bool ok = false;
-   if(orderDir == 1)
-      ok = g_trade.Buy(lot, _Symbol, ask, 0.0, 0.0, comment);
+      if(InpEnableFlipStops)
+      {
+         // Keep opposite BUY STOP queue closely trailing above current Ask
+         if(g_buyState.pendingCount > 0 && (g_buyState.lowestPending - ask) > (InpFlipStopOffsetUSD + InpReCenterDriftUSD))
+         {
+            CancelPendingByType(ORDER_TYPE_BUY_STOP);
+            ComputeSideState(1, g_buyState);
+         }
+         MaintainPyramidQueue(1, g_buyState, InpFlipStopOffsetUSD);
+      }
+      else if(g_buyState.pendingCount > 0)
+      {
+         CancelPendingByType(ORDER_TYPE_BUY_STOP);
+      }
+   }
+   // 5. CASE D: Both sides briefly open during fast reversal -> pyramid whichever side is winning
    else
-      ok = g_trade.Sell(lot, _Symbol, bid, 0.0, 0.0, comment);
+   {
+      if(g_buyState.floatingPnL >= g_sellState.floatingPnL)
+         MaintainPyramidQueue(1, g_buyState, InpPyramidStepUSD);
+      else
+         MaintainPyramidQueue(-1, g_sellState, InpPyramidStepUSD);
+   }
 
-   if(ok)
-   {
-      g_lastEntryTime = TimeCurrent();
-      PrintFormat("[AlwaysOnTrend] %s %s %.2f lots @ %.3f (Pos=%d/%d)",
-                  comment, (orderDir == 1 ? "BUY" : "SELL"), lot,
-                  (orderDir == 1 ? ask : bid), posCount + 1, InpMaxPositions);
-   }
-   else
-   {
-      PrintFormat("[AlwaysOnTrend] Order failed: retcode=%u (%s)",
-                  g_trade.ResultRetcode(), g_trade.ResultRetcodeDescription());
-   }
+   ComputeSideState(1,  g_buyState);
+   ComputeSideState(-1, g_sellState);
+   UpdateHUD(spreadPts, algoOk);
 }
 //+------------------------------------------------------------------+

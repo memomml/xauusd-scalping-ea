@@ -1,12 +1,80 @@
-# ⚡ xauusd-scalping-ea — QuantSMC Institutional v4.0 (`2,626` Lines MQL5 OOP)
+# ⚡ xauusd-scalping-ea — Institutional Gold (`XAUUSD`) MQL5 EA Suite
 
-> Production-grade **MetaTrader 5 M1/M5 Smart Money Concepts (SMC) & Microstructure Scalping Expert Advisor** (`mql5/ScalpingMomentumEA.mq5`) + Python Multi-Regime Backtesting Suite.
+> Production-grade **MetaTrader 5 Expert Advisors** engineered for **`XAUUSD` / `XAUUSDm` (`M5`)** — featuring **`BBTrendRunnerEA v3.60`** (**`+106.2%/yr`**, **Sharpe `6.63`**, **Balance Max DD `19.04%`** on **91.6M Real Ticks / 100% History Quality**), plus **`ScalpingMomentumEA v4.0`**, **`StopGridMartingaleEA v5.0`**, **`AlwaysOnTrendScalperEA v6.0`**, and an on-demand **Telegram Remote Controller**.
 
-![MQL5](https://img.shields.io/badge/MetaTrader_5-2%2C626_LOC_OOP_EA-00F5D4?style=for-the-badge)
-![Architecture](https://img.shields.io/badge/Architecture-7--Class_OOP-7B2CBF?style=for-the-badge)
-![Scaling](https://img.shields.io/badge/Scaling-3--Tier_(1.2R_%7C_2.5R_%7C_4.0R)-27C93F?style=for-the-badge)
+![Return](https://img.shields.io/badge/2026_Real_Ticks-+106.2%25_($3k_→_$6.18k)-00E676?style=for-the-badge)
+![Sharpe](https://img.shields.io/badge/Sharpe_Ratio-6.63-00F5D4?style=for-the-badge)
+![MaxDD](https://img.shields.io/badge/Balance_Max_DD-19.04%25-27C93F?style=for-the-badge)
+![Quality](https://img.shields.io/badge/MT5_History_Quality-100%25_(91.6M_Ticks)-7B2CBF?style=for-the-badge)
 
-## 🏛️ 7-Class Object-Oriented Architecture (`mql5/ScalpingMomentumEA.mq5`)
+---
+
+## 🏆 Flagship Showcase: `BBTrendRunnerEA_v3.60` (`XAUUSDm, M5`)
+
+**No Martingale · No Grid · Hard Stop Loss on Every Trade · House-Money Step-Up Compounding**
+
+Tested on **Exness `XAUUSDm` (`M5`)** using **100% Real Ticks (`91,657,983` ticks, full year 2026)** starting from **`$3,000.00`**:
+
+| Metric | **`BBTrendRunnerEA_v3.60`** (Default `Step = $600`) |
+| :--- | :--- |
+| **Initial Deposit** | `$3,000.00` |
+| **Total Net Profit** | **`+$3,186.15` (`+106.2%`/yr)** → Final Balance **`$6,186.15`** |
+| **Equity DD Absolute (Below Start)** | **`-$407.89`** (Lowest point `$2,592` — never threatens capital) |
+| **Balance Drawdown Maximal** | **`19.04%`** (`$1,175.16`) |
+| **Profit Factor** | **`1.30`** |
+| **Sharpe Ratio** | **`6.63`** |
+| **Recovery Factor** | **`2.05`** |
+| **LR Correlation** | **`0.92`** |
+| **Margin Level (Minimum)** | **`2,209.23%`** |
+| **Total Trades / Win Rate** | **`576` Trades** (`49.48%` WR · Avg Win `+$48.49` vs Avg Loss `-$36.54`) |
+
+### 📈 Equity Curve (`$3,000 → $6,186`, 91.6M Real Ticks)
+![BBTrendRunnerEA v3.60 Equity Curve](assets/bbtrend_v360_equity_curve.jpg)
+
+### 📊 MT5 Strategy Tester Full Report (`100%` History Quality)
+![BBTrendRunnerEA v3.60 MT5 Backtest Report](assets/bbtrend_v360_backtest_report.jpg)
+
+---
+
+## 🔬 Version Benchmark Matrix (`XAUUSDm, M5` · 91.6M Real Ticks · `$3,000` Start)
+
+| Version | File | Net Profit | Dip Below `$3k` | Balance Max DD | Profit Factor | Sharpe | Recovery | Trades | Best For |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **`v3.60` (Default)** | [`BBTrendRunnerEA_v3.60.mq5`](mql5/BBTrendRunnerEA_v3.60.mq5) | **`+$3,186` (`+106%`)** | **`-$407`** | **`19.04%`** | **`1.30`** | **`6.63`** | `2.05` | **`576`** | **Best All-Around Growth + Low DD** |
+| **`v3.60` (Smooth `$1200`)** | [`BBTrendRunnerEA_v3.60.mq5`](mql5/BBTrendRunnerEA_v3.60.mq5) | `+$2,572` (`+86%`) | **`-$407`** | `23.48%` | **`1.35`** | **`7.16`** | **`2.61`** | **`580`** | **Highest Sharpe Ratio (`7.16`)** |
+| **`v3.70` (Ultra-Safe)** | [`BBTrendRunnerEA_v3.70.mq5`](mql5/BBTrendRunnerEA_v3.70.mq5) | `+$1,092` (`+36%`) | **`-$133`** | **`12.67%`** | `1.25` | `6.88` | `2.22` | `434` | **Ultra-Conservative (`<13%` DD)** |
+| **`v3.80` (`0.04` Base)** | [`BBTrendRunnerEA_v3.80.mq5`](mql5/BBTrendRunnerEA_v3.80.mq5) | `+$2,730` (`+91%`) | `-$786` | `27.91%` | `1.28` | `6.44` | `2.44` | `428` | **Higher Fixed Base Lot** |
+
+---
+
+## 🧠 Core Strategy Architecture (`BBTrendRunnerEA_v3.60`)
+
+1. **Multi-Timeframe Trend Alignment**: Requires **H1 Macro EMA(50)** slope alignment + **M5 EMA(9/21/50)** structure + **ADX(14) >= 25** anti-chop filter.
+2. **2-Order Split Execution (Spread-Proof for `0.01–0.02` Lots)**:
+   - **Leg-1 Scalp (`1.2R`)**: Banks high-probability quick profits (`~49.5%` WR) to fund risk.
+   - **Leg-2 Runner (`3.5R`)**: Moves SL to Breakeven at `+1.5R`, then trails loosely at `1.8× ATR` after `+2.2R` to capture big trend legs.
+3. **House-Money Step-Up Compounding**: Starts safely at **`0.02` lot/leg** and ONLY scales up (`+0.01` lot every `+$600` profit above starting balance) — never drops below base lot (zero recovery trap!).
+4. **Institutional Session & Risk Guards**: Skips Monday chop, blocks NY-open news whipsaw (`12:00–17:00 UTC`), enforces a 2-loss `60`-minute cooldown, and a `5%` daily circuit breaker.
+
+### 🚀 Quick Start (MetaTrader 5)
+1. Copy [`mql5/BBTrendRunnerEA_v3.60.mq5`](mql5/BBTrendRunnerEA_v3.60.mq5) into `MQL5\Experts\` and compile in MetaEditor (`0 errors, 0 warnings`).
+2. Attach to **`XAUUSDm` (`M5`)** — all winning parameters (`Step = $600`, `Base Lot = 0.02`, `Short-Only`) are baked in as defaults (or load [`mql5/presets/BBTrendRunnerEA_v3.60.set`](mql5/presets/BBTrendRunnerEA_v3.60.set)).
+
+---
+
+## 📦 Complete EA & Tooling Suite in This Repository
+
+| File | Description |
+| :--- | :--- |
+| [`mql5/BBTrendRunnerEA_v3.60.mq5`](mql5/BBTrendRunnerEA_v3.60.mq5) | **Flagship** Spread-Proof ADX + H1 Trend Pullback 2-Order Split Runner (`+106%/yr`, Sharpe `6.63`) |
+| [`mql5/ScalpingMomentumEA.mq5`](mql5/ScalpingMomentumEA.mq5) | **QuantSMC Institutional v4.0** (`2,626` LOC 7-Class OOP SMC/ICT + 3-Tier Scaling) |
+| [`mql5/StopGridMartingaleEA.mq5`](mql5/StopGridMartingaleEA.mq5) | Dual-Side STOP-Only Martingale Set with unified profit-lock & strict 3-second post-close delay guard |
+| [`mql5/AlwaysOnTrendScalperEA.mq5`](mql5/AlwaysOnTrendScalperEA.mq5) | Bi-Directional Positive Pyramiding Stop-Order Engine + Telegram File-Bridge |
+| [`mql5/tg_controller.py`](mql5/tg_controller.py) | On-Demand Telegram Remote Controller (Check Balance/Orders, Start, Stop, Close All) |
+
+---
+
+## 🏛️ `ScalpingMomentumEA v4.0` — 7-Class OOP SMC/ICT Architecture
 
 1. **`CMarketRegimeEngine`** — H1/M15 EMA slopes, ADX `+DI/-DI`, ATR 100-bar percentile rank, Killzone session detector, & 256-slot millisecond tick-velocity ring buffer.
 2. **`CInstitutionalPriceAction`** — Dynamic unmitigated Swing Fractals, 3-bar Fair Value Gaps (FVGs), Volume Order Blocks, Stop-Hunt Liquidity Sweeps, Market Structure Shifts (MSS), 50% Equilibrium, & `0–100` Confluence Scoring.
@@ -16,17 +84,7 @@
 6. **`CQuantDashboardHUD`** — Flicker-free Dark Cyber chart HUD (`OBJ_RECTANGLE_LABEL` & `OBJ_LABEL`) with prefix cleanup.
 7. **`CTradeJournalLogger`** — Automated CSV deal-out audit trail in `MQL5\Files\`.
 
-## 📊 Multi-Timeframe & Multi-Regime Real `XAUUSD` Backtests (`MinConfluenceScore = 80`)
-
-| Timeframe | Bars | Trades | Win Rate | Profit Factor | Net Return (`1%` Risk) | Max DD |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **TradingView `OANDA:XAUUSD` `15m`** | `Sep–Nov 2026` | **`100`** | **`61.00%`** | **`1.736`** | **`+10.96%` (`+$109.56`)** | **`3.33%`** |
-| **`M5` Python (60 Days)** | `13,527` | `131` | `48.09%` | **`1.22`** | **`+14.41%`** | `8.65%` |
-| **`M15` (60 Days)** | `4,523` | `60` | **`51.67%`** | **`1.19`** | **`+4.87%`** | `7.23%` |
-| **`D1` (5 Years, Score 80)** | `1,258` | `29` | `44.83%` | **`1.29`** | **`+4.06%`** | `3.94%` |
-| **`D1` (5 Years, Score 85)** | `1,258` | `15` | **`60.00%`** | **`2.56`** | **`+8.20%`** | **`1.99%`** |
-
-## 🧪 Run Tests
+## 🧪 Run Python Tests
 
 ```bash
 python -m pytest -v

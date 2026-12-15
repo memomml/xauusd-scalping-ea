@@ -1,0 +1,11 @@
+# Secrets & local config
+tg_config.bat
+.env
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# MT5 build artifacts & logs
+*.ex5
+*.log

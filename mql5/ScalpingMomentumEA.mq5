@@ -230,9 +230,9 @@ struct SPerformanceMetrics
 input group "=== Group A: System & Microstructure Execution ==="
 input ulong  MagicNumber              = 888999;            // EA Unique Magic Number
 input string TradeComment             = "QuantSMC_Scalper";// Order Execution Tag
-input ulong  MaxSlippagePoints        = 15;                // Maximum Allowed Slippage (Points)
-input int    MaxSpreadPoints          = 20;                // Hard Spread Ceiling (Points)
-input double MaxSpreadToATR_Ratio     = 0.15;              // Max Spread / Execution ATR Ratio
+input ulong  MaxSlippagePoints        = 100;               // Maximum Allowed Slippage (Points, 3-digit XAUUSD)
+input int    MaxSpreadPoints          = 120;               // Hard Spread Ceiling (Points, XAUUSD-ready)
+input double MaxSpreadToATR_Ratio     = 0.80;              // Max Spread / Execution ATR Ratio
 input bool   UseTickVelocityFilter    = true;              // Enable Tick Arrival Velocity Filter
 input double MinTicksPerSecond        = 1.5;               // Minimum Ticks/Sec for Active Liquidity
 
@@ -240,7 +240,7 @@ input double MinTicksPerSecond        = 1.5;               // Minimum Ticks/Sec 
 input group "=== Group B: Multi-Timeframe Structure ==="
 input ENUM_TIMEFRAMES Macro_TF        = PERIOD_H1;         // Macro Directional Bias Timeframe
 input ENUM_TIMEFRAMES Structure_TF    = PERIOD_M15;        // Intermediate Structure Timeframe
-input ENUM_TIMEFRAMES Execution_TF    = PERIOD_M1;         // Precision Execution Timeframe
+input ENUM_TIMEFRAMES Execution_TF    = PERIOD_M5;         // Precision Execution Timeframe (M5 for XAUUSD)
 input int    EMA_Macro                = 200;               // Macro Institutional Trend EMA
 input int    EMA_Fast                 = 21;                // Fast Dynamic Structure EMA
 input int    EMA_Slow                 = 55;                // Slow Dynamic Structure EMA
@@ -254,8 +254,8 @@ input double MinSwingDistanceATR      = 0.8;               // Minimum Swing Sepa
 input double FVG_MinSizeATR           = 0.3;               // Minimum 3-Bar FVG Imbalance (ATR Mult)
 input int    FVG_MaxAgeBars           = 25;                // Maximum Unmitigated FVG Age (Bars)
 input double OB_VolumeMultiplier      = 1.4;               // Order Block Displacement Volume Mult
-input bool   RequireLiquiditySweep    = true;              // Require Stop-Hunt Liquidity Sweep
-input bool   RequireMSS               = true;              // Require Market Structure Shift (MSS)
+input bool   RequireLiquiditySweep    = false;             // Require Stop-Hunt Liquidity Sweep (Hard Gate)
+input bool   RequireMSS               = false;             // Require Market Structure Shift (Hard Gate)
 
 //--- Group D: Quantitative Momentum & Confluence
 input group "=== Group D: Quantitative Momentum & Confluence ==="
@@ -264,13 +264,13 @@ input double RSI_BullZoneMin          = 42.0;              // Bullish Momentum F
 input double RSI_BullZoneMax          = 62.0;              // Bullish Momentum Ceiling
 input double RSI_BearZoneMin          = 38.0;              // Bearish Momentum Floor
 input double RSI_BearZoneMax          = 58.0;              // Bearish Momentum Ceiling
-input int    MinConfluenceScore       = 80;                // Minimum Composite Score (0-100)
+input int    MinConfluenceScore       = 50;                // Minimum Composite Score (0-100)
 
 //--- Group E: Precision SL & 3-Tier Take Profit
 input group "=== Group E: Precision SL & 3-Tier Take Profit ==="
-input double SL_BufferATR             = 0.25;              // Structural Stop Loss ATR Padding
-input int    MinSL_Points             = 40;                // Minimum Stop Loss Distance (Points)
-input int    MaxSL_Points             = 250;               // Maximum Stop Loss Distance (Points)
+input double SL_BufferATR             = 0.50;              // Structural Stop Loss ATR Padding
+input int    MinSL_Points             = 1500;              // Minimum Stop Loss Distance (Points: 1500=$1.50 on 3-digit XAUUSD)
+input int    MaxSL_Points             = 6000;              // Maximum Stop Loss Distance (Points: 6000=$6.00 on 3-digit XAUUSD)
 input double TP1_RR                   = 1.2;               // Tier-1 Partial Take Profit (R-Mult)
 input double TP1_ClosePct             = 40.0;              // Tier-1 Volume Close Percentage (%)
 input double TP2_RR                   = 2.5;               // Tier-2 Partial Take Profit (R-Mult)
@@ -286,18 +286,18 @@ input ENUM_RISK_MODE RiskMode         = RISK_FRACTIONAL_KELLY; // Position Sizin
 input double BaseRiskPercent          = 1.0;               // Base Risk Per Trade (% of Equity)
 input double MaxRiskPercent           = 2.0;               // Hard Risk Ceiling (% of Equity)
 input double KellyFraction            = 0.25;              // Fractional Kelly Multiplier (Quarter-Kelly)
-input double MaxDailyLossPercent      = 3.0;               // Daily Loss Circuit Breaker (%)
-input double MaxTotalDrawdownPercent  = 8.0;               // High-Water Mark Total DD Hard Stop (%)
-input int    MaxDailyTrades           = 5;                 // Maximum Executed Setups Per Day
+input double MaxDailyLossPercent      = 4.0;               // Daily Loss Circuit Breaker (%)
+input double MaxTotalDrawdownPercent  = 20.0;              // High-Water Mark Total DD Hard Stop (%)
+input int    MaxDailyTrades           = 10;                // Maximum Executed Setups Per Day
 input int    MaxConsecutiveLosses     = 2;                 // Consecutive Losses Before Cooldown
 input int    CooldownMinutesAfterLoss = 30;                // Cooldown Duration After Streak (Mins)
 
 //--- Group G: Killzone Sessions & News Guard
 input group "=== Group G: Killzone Sessions & News Guard ==="
-input bool   TradeLondonKillzone      = true;              // Enable London Open Killzone
+input bool   TradeLondonKillzone      = false;             // Enable London Open Killzone (Both false = 24h)
 input int    LondonStartHour          = 8;                 // London Killzone Start Hour (Server/UTC)
 input int    LondonEndHour            = 11;                // London Killzone End Hour (Server/UTC)
-input bool   TradeNYKillzone          = true;              // Enable New York Open Killzone
+input bool   TradeNYKillzone          = false;             // Enable New York Open Killzone (Both false = 24h)
 input int    NYStartHour              = 13;                // NY Killzone Start Hour (Server/UTC)
 input int    NYEndHour                = 16;                // NY Killzone End Hour (Server/UTC)
 input double VolatilitySpikeATR_Mult  = 3.0;               // Abnormal News Candle Filter (ATR Mult)
@@ -644,6 +644,10 @@ private:
    SOrderBlock     m_orderBlocks[];
 
    STradeSignal    m_lastEvaluatedSignal;
+   datetime        m_lastBullSweepTime;
+   double          m_lastBullSweepPrice;
+   datetime        m_lastBearSweepTime;
+   double          m_lastBearSweepPrice;
 
    void PushSwing(const SSwingPoint &sp)
    {
@@ -704,6 +708,10 @@ public:
       m_hExecEmaFast = INVALID_HANDLE;
       m_hExecEmaSlow = INVALID_HANDLE;
       m_lastEvaluatedSignal.Reset();
+      m_lastBullSweepTime  = 0;
+      m_lastBullSweepPrice = 0.0;
+      m_lastBearSweepTime  = 0;
+      m_lastBearSweepPrice = 0.0;
    }
 
    ~CInstitutionalPriceAction()
@@ -1018,12 +1026,21 @@ public:
             bool swept2 = (rates[2].low < m_swings[i].price && rates[1].close > m_swings[i].price);
             if(swept1 || swept2)
             {
-               bullSweep     = true;
-               sweptLowPrice = MathMin(rates[1].low, rates[2].low);
-               m_swings[i].isSwept = true;
+               bullSweep            = true;
+               sweptLowPrice        = MathMin(rates[1].low, rates[2].low);
+               m_lastBullSweepTime  = rates[1].time;
+               m_lastBullSweepPrice = sweptLowPrice;
+               m_swings[i].isSwept  = true;
                break;
             }
          }
+      }
+
+      int sweepMemorySec = PeriodSeconds(m_execTF) * 5;
+      if(!bullSweep && m_lastBullSweepTime > 0 && (rates[1].time - m_lastBullSweepTime) <= sweepMemorySec)
+      {
+         bullSweep     = true;
+         sweptLowPrice = m_lastBullSweepPrice;
       }
 
       for(int i = ArraySize(m_swings) - 1; i >= 0; i--)
@@ -1037,12 +1054,20 @@ public:
             bool swept2 = (rates[2].high > m_swings[i].price && rates[1].close < m_swings[i].price);
             if(swept1 || swept2)
             {
-               bearSweep    = true;
-               sweptHiPrice = MathMax(rates[1].high, rates[2].high);
-               m_swings[i].isSwept = true;
+               bearSweep            = true;
+               sweptHiPrice         = MathMax(rates[1].high, rates[2].high);
+               m_lastBearSweepTime  = rates[1].time;
+               m_lastBearSweepPrice = sweptHiPrice;
+               m_swings[i].isSwept  = true;
                break;
             }
          }
+      }
+
+      if(!bearSweep && m_lastBearSweepTime > 0 && (rates[1].time - m_lastBearSweepTime) <= sweepMemorySec)
+      {
+         bearSweep    = true;
+         sweptHiPrice = m_lastBearSweepPrice;
       }
 
       // Check active unmitigated Bullish / Bearish FVG or Order Block proximity
@@ -1137,6 +1162,12 @@ public:
             m_lastEvaluatedSignal = outSignal;
             return true;
          }
+         else if(longScore >= MinConfluenceScore)
+         {
+            if(RequireLiquiditySweep && !bullSweep) outSignal.setupReason = "BLOCK:NO_BULL_SWEEP";
+            else if(RequireMSS && !bullMSS)         outSignal.setupReason = "BLOCK:NO_BULL_MSS";
+            else if(htfBias < 0)                    outSignal.setupReason = "BLOCK:HTF_BIAS_BEAR";
+         }
       }
       else
       {
@@ -1167,6 +1198,12 @@ public:
                                                  shortScore, bearSweep ? 1 : 0, bearMSS ? 1 : 0, bearFvgOb ? 1 : 0);
             m_lastEvaluatedSignal = outSignal;
             return true;
+         }
+         else if(shortScore >= MinConfluenceScore)
+         {
+            if(RequireLiquiditySweep && !bearSweep) outSignal.setupReason = "BLOCK:NO_BEAR_SWEEP";
+            else if(RequireMSS && !bearMSS)         outSignal.setupReason = "BLOCK:NO_BEAR_MSS";
+            else if(htfBias > 0)                    outSignal.setupReason = "BLOCK:HTF_BIAS_BULL";
          }
       }
 
@@ -1343,24 +1380,35 @@ public:
    }
 
    //--- Validate microstructure spread, spread-to-ATR ratio, and candle spike guard
-   bool IsMicrostructureSafe(const double execAtr)
+   bool IsMicrostructureSafe(const double execAtr, string &outBlockReason)
    {
+      outBlockReason = "";
       m_symInfo.RefreshRates();
       int spreadPts = m_symInfo.Spread();
       double point  = m_symInfo.Point();
 
       if(spreadPts > MaxSpreadPoints)
+      {
+         outBlockReason = StringFormat("BLOCK:SPREAD(%d>%d)", spreadPts, MaxSpreadPoints);
          return false;
+      }
 
       if(execAtr > 0.0 && point > 0.0)
       {
          double spreadPrice = (double)spreadPts * point;
-         if((spreadPrice / execAtr) > MaxSpreadToATR_Ratio)
+         double ratio = spreadPrice / execAtr;
+         if(ratio > MaxSpreadToATR_Ratio)
+         {
+            outBlockReason = StringFormat("BLOCK:SPR/ATR(%.2f>%.2f)", ratio, MaxSpreadToATR_Ratio);
             return false;
+         }
 
          double prevRange = iHigh(m_symbol, Execution_TF, 1) - iLow(m_symbol, Execution_TF, 1);
          if(prevRange > VolatilitySpikeATR_Mult * execAtr)
+         {
+            outBlockReason = "BLOCK:VOL_SPIKE";
             return false;
+         }
       }
       return true;
    }
@@ -1426,7 +1474,16 @@ public:
       if(tickVal <= 0.0 || tickSize <= 0.0 || volStep <= 0.0)
          return 0.0;
 
-      double lossPerLot = (slDist / tickSize) * tickVal;
+      // Use broker's exact OrderCalcProfit() for 1.0 lot so non-standard contract/tick sizes
+      // (e.g. 3-digit XAUUSD with 10x contract size) never oversize lots by 10x
+      ENUM_ORDER_TYPE ordType = (direction > 0) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
+      double lossPerLot = 0.0;
+      double calcProfit = 0.0;
+      if(OrderCalcProfit(ordType, m_symbol, 1.0, entryPrice, stopLoss, calcProfit) && calcProfit < 0.0)
+         lossPerLot = MathAbs(calcProfit);
+      else
+         lossPerLot = (slDist / tickSize) * tickVal;
+
       if(lossPerLot <= 0.0)
          return 0.0;
 
@@ -1435,7 +1492,6 @@ public:
       lots = MathMax(minVol, MathMin(maxVol, lots));
 
       // Verify free margin safety via OrderCalcMargin()
-      ENUM_ORDER_TYPE ordType = (direction > 0) ? ORDER_TYPE_BUY : ORDER_TYPE_SELL;
       double marginRequired   = 0.0;
       double freeMargin       = m_account.FreeMargin();
 
@@ -2314,6 +2370,7 @@ CExecutionEngine          *g_execEngine   = NULL;
 CTradeManagementEngine    *g_tradeManager = NULL;
 CQuantDashboardHUD        *g_hud          = NULL;
 CTradeJournalLogger       *g_logger       = NULL;
+string                     g_lastBlockReason = "";
 
 SPerformanceMetrics        g_metrics;
 datetime                   g_lastExecBarTime = 0;
@@ -2459,12 +2516,16 @@ void OnTick()
       STradeSignal signal;
       bool hasValidSetup = g_priceAction.GenerateSignal(regime, htfBias, signal);
 
+      string microBlock = "";
+      bool microSafe    = g_riskManager.IsMicrostructureSafe(execAtr, microBlock);
+      bool hasOpenPos   = g_execEngine.HasActiveSymbolPosition();
+
       if(canOpenNewTrades &&
          killzoneTradable &&
          hasValidSetup &&
          signal.confluenceScore >= MinConfluenceScore &&
-         !g_execEngine.HasActiveSymbolPosition() &&
-         g_riskManager.IsMicrostructureSafe(execAtr))
+         !hasOpenPos &&
+         microSafe)
       {
          double lots = g_riskManager.CalculateOptimalLots(signal.direction,
                                                           signal.entryPrice,
@@ -2475,18 +2536,51 @@ void OnTick()
             ulong openedTicket = 0;
             if(g_execEngine.ExecuteSignal(signal, lots, regime, openedTicket))
             {
+               g_lastBlockReason = "";
                g_metrics.dailyTradesCount++;
                PrintFormat("[QuantSMC_Scalper] Executed %s | Lots=%.2f | Ticket=#%I64u | %s",
                            (signal.direction > 0) ? "LONG" : "SHORT",
                            lots, openedTicket, signal.setupReason);
             }
+            else
+            {
+               g_lastBlockReason = "BLOCK:ORDER_REJECTED";
+            }
          }
+         else
+         {
+            g_lastBlockReason = "BLOCK:LOTS_ZERO(MARGIN/SL)";
+            PrintFormat("[QuantSMC_Scalper] %s | Score=%d", g_lastBlockReason, signal.confluenceScore);
+         }
+      }
+      else if(signal.confluenceScore >= MinConfluenceScore && !hasOpenPos)
+      {
+         string newReason = "";
+         if(!canOpenNewTrades)      newReason = "BLOCK:CIRCUIT_GUARD";
+         else if(!killzoneTradable) newReason = "BLOCK:OUTSIDE_KILLZONE";
+         else if(!hasValidSetup)    newReason = (signal.setupReason != "" && signal.setupReason != "NONE") ? signal.setupReason : "BLOCK:SETUP_INVALID";
+         else if(!microSafe)        newReason = microBlock;
+
+         if(newReason != g_lastBlockReason)
+         {
+            g_lastBlockReason = newReason;
+            PrintFormat("[QuantSMC_Scalper] Entry Skipped (Score=%d/%d): %s",
+                        signal.confluenceScore, MinConfluenceScore, g_lastBlockReason);
+         }
+      }
+      else if(hasOpenPos)
+      {
+         g_lastBlockReason = "";
       }
    }
 
    // 5. Refresh flicker-free Quant HUD
    STradeSignal lastSig;
    g_priceAction.GetLastSignal(lastSig);
+   string posSummary = g_tradeManager.GetActiveRunnerSummary(g_execEngine);
+   if(!g_execEngine.HasActiveSymbolPosition() && g_lastBlockReason != "")
+      posSummary = g_lastBlockReason;
+
    g_hud.Render(g_riskManager.GetSystemStatus(),
                 g_regimeEngine.GetRegime(),
                 session,
@@ -2496,7 +2590,7 @@ void OnTick()
                 g_riskManager.GetCurrentDrawdownPct(g_metrics),
                 g_riskManager.GetDailyPnLPct(g_metrics),
                 g_riskManager.GetActiveRiskPct(),
-                g_tradeManager.GetActiveRunnerSummary(g_execEngine));
+                posSummary);
 }
 
 //+------------------------------------------------------------------+
