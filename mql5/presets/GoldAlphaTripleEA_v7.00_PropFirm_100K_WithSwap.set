@@ -1,5 +1,6 @@
 ; GoldAlphaTripleEA_v7.00 — Prop-Firm Challenge Preset ($10K - $100K, Leverage 1:100, Standard Account WITH Overnight Swap)
 ; Conservative RiskScale=0.35 keeps 10Y Equity Relative DD strictly < 9.5% even when paying full overnight Swap (at 0.40 with Real Swap ON: 10Y +$641,303, PF 2.56, Sharpe 5.24, 10/10 Win Years, Eq Rel 10.55%)
+InpPresetMode=2
 InpRiskScale=0.35
 InpLegsPerSetup=4
 InpMaxDailyLossPct=3.5

@@ -1,6 +1,7 @@
 ; GoldAlphaTripleEA_v7.00 — Default Max Growth Compounding Preset ($3,000+, Swap-Free Exness Pro/Raw, Leverage 1:500)
 ; Verified on MT5 10Y (2017-2026, $3K): +$413,363 (+13,779%) | PF 3.00 | Sharpe 5.29 | WR 72.64% | 3,640 trades | 10/10 Win Years | Bal DD Max 4.44% / Rel 16.90%
 ; Verified on MT5 2026 92M Real Ticks ($3K, 33ms): +$4,016 (+133.9%) | PF 2.39 | Sharpe 6.24 | WR 76.19% | Bal DD 9.29% | Eq DD 13.86%
+InpPresetMode=0
 InpRiskScale=1.00
 InpLegsPerSetup=4
 InpMaxDailyLossPct=6.0

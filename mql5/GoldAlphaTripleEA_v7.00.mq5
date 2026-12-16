@@ -26,7 +26,20 @@
 #include <Trade\PositionInfo.mqh>
 #include <Trade\SymbolInfo.mqh>
 
+//--- 1-Click Account Risk Profile Dropdown
+enum ENUM_EA_PRESET_MODE
+{
+   PRESET_NORMAL_GROWTH      = 0,  // Normal Growth ($3K+ Swap-Free | Scale 1.00, 4-Leg, Daily 6.0%)
+   PRESET_PROP_100K_SWAPFREE = 1,  // Prop-Firm $10K-$100K Swap-Free (Scale 0.40, 4-Leg, Daily 3.5%)
+   PRESET_PROP_100K_SWAP     = 2,  // Prop-Firm $10K-$100K With Swap (Scale 0.35, 4-Leg, Daily 3.5%)
+   PRESET_PROP_SMALL_3K      = 3,  // Prop-Firm Small $3K-$5K (Scale 0.40, 1-Leg, Daily 3.5%)
+   PRESET_CUSTOM_MANUAL      = 4   // Custom Manual (Use Manual RiskScale / Legs / DailyLoss Below)
+};
+
 //--- Input Parameters
+input group "=== 1-Click Mode Switch (Normal vs Prop-Firm) ==="
+input ENUM_EA_PRESET_MODE InpPresetMode = PRESET_NORMAL_GROWTH; // Select Trading Mode (Overrides Scale/Legs/DailyLoss Unless Custom)
+
 input group "=== Multi-TF Active Layers & Portfolio Risk (2017-2026) ==="
 input bool   InpEnableM15Layer        = true;     // Enable M15 High-Frequency Layer
 input bool   InpEnableM30Layer        = true;     // Enable M30 Mid-Frequency Layer
@@ -175,6 +188,12 @@ input bool   InpShowHUD               = true;     // Show Live On-Chart Cyber HU
 CTrade        g_trade;
 CPositionInfo g_pos;
 CSymbolInfo   g_sym;
+
+//--- Effective Runtime Mode Settings (Resolved from InpPresetMode in OnInit)
+double g_effRiskScale       = 1.00;
+int    g_effLegsPerSetup    = 4;
+double g_effMaxDailyLossPct = 6.0;
+string g_modeLabel          = "NORMAL 1.00x";
 
 //--- Macro Indicator Handles
 int g_hW1Ema   = INVALID_HANDLE;
@@ -431,9 +450,9 @@ bool CheckDailyCircuitBreaker()
       g_dailyLossSetups = 0;
       ArrayResize(g_dailyLostSetupKeys, 0);
    }
-   if(InpMaxDailyLossPct > 0.0 && g_dayStartEquity > 0.0)
+   if(g_effMaxDailyLossPct > 0.0 && g_dayStartEquity > 0.0)
    {
-      if(((g_dayStartEquity - eq) / g_dayStartEquity) * 100.0 >= InpMaxDailyLossPct)
+      if(((g_dayStartEquity - eq) / g_dayStartEquity) * 100.0 >= g_effMaxDailyLossPct)
          g_dailyHalted = true;
    }
    if(InpMaxLossSetupsPerDay > 0 && g_dailyLossSetups >= InpMaxLossSetupsPerDay)
@@ -557,7 +576,7 @@ bool OpenSetup(const int layerIdx, const int engine, const int dir, const double
    else if(engine == 3) eMult = InpE3RiskMult;
    else if(engine == 5) eMult = InpE5RiskMult;
 
-   double totalRiskPct = g_layers[layerIdx].riskPct * eMult * InpRiskScale;
+   double totalRiskPct = g_layers[layerIdx].riskPct * eMult * g_effRiskScale;
    double entry0 = (dir > 0) ? g_sym.Ask() : g_sym.Bid();
 
    g_setupSeq++;
@@ -566,13 +585,13 @@ bool OpenSetup(const int layerIdx, const int engine, const int dir, const double
 
    double tpRunner = (layerIdx < 2 && InpLeg2TP_RR_LowerTF > 0.0) ? InpLeg2TP_RR_LowerTF : tpRR;
 
-   if(InpLegsPerSetup <= 1)
+   if(g_effLegsPerSetup <= 1)
    {
       double lot = CalculateLot(dir, entry0, cleanSLDist, totalRiskPct);
       if(lot <= 0.0) return false;
       return SendOneLeg(layerIdx, engine, 2, dir, lot, cleanSLDist, tpRunner, baseTag + "_L2_" + dirChar);
    }
-   if(InpLegsPerSetup >= 4)
+   if(g_effLegsPerSetup >= 4)
    {
       double f1 = 0.18, f2 = 0.22, f3 = 0.28, f4 = 0.32;
       double lot1 = CalculateLot(dir, entry0, cleanSLDist, totalRiskPct * f1);
@@ -585,7 +604,7 @@ bool OpenSetup(const int layerIdx, const int engine, const int dir, const double
       bool ok4 = (lot4 > 0.0) && SendOneLeg(layerIdx, engine, 4, dir, lot4, cleanSLDist, tpRunner,            baseTag + "_L4_" + dirChar);
       return (ok1 || ok2 || ok3 || ok4);
    }
-   if(InpLegsPerSetup == 3)
+   if(g_effLegsPerSetup == 3)
    {
       double f1 = MathMax(0.15, MathMin(0.60, InpLeg1RiskShare));
       double f3 = MathMax(0.15, MathMin(0.70, InpLeg3RiskShare));
@@ -672,9 +691,9 @@ void ManageLayerPositions(const int layerIdx)
       else if(engine == 5) { tpRR = InpE5TP_RR; beTrigRR = InpE5BeTriggerRR; trTrigRR = InpE5TrailStartRR; trAtrMult = InpE5TrailAtrMult; }
 
       if(leg == 1) tpRR = InpLeg1TP_RR;
-      else if(leg == 2 && InpLegsPerSetup >= 4) tpRR = InpLeg1TP_RR * 1.75;
-      else if(leg == 3 && InpLegsPerSetup >= 4) tpRR = InpLeg1TP_RR * 2.65;
-      else if(leg == 2 && InpLegsPerSetup == 3) tpRR = InpLeg1TP_RR * 1.8;
+      else if(leg == 2 && g_effLegsPerSetup >= 4) tpRR = InpLeg1TP_RR * 1.75;
+      else if(leg == 3 && g_effLegsPerSetup >= 4) tpRR = InpLeg1TP_RR * 2.65;
+      else if(leg == 2 && g_effLegsPerSetup == 3) tpRR = InpLeg1TP_RR * 1.8;
       else if(layerIdx < 2 && InpLeg2TP_RR_LowerTF > 0.0) tpRR = InpLeg2TP_RR_LowerTF;
 
       int    dir    = (g_pos.PositionType() == POSITION_TYPE_BUY) ? 1 : -1;
@@ -704,7 +723,7 @@ void ManageLayerPositions(const int layerIdx)
       double curRR     = favDist / riskDist;
       double desiredSL = 0.0;
 
-      bool isRunnerLeg = (InpLegsPerSetup >= 4) ? (leg == 4) : ((InpLegsPerSetup == 3) ? (leg == 3) : (leg == 2));
+      bool isRunnerLeg = (g_effLegsPerSetup >= 4) ? (leg == 4) : ((g_effLegsPerSetup == 3) ? (leg == 3) : (leg == 2));
 
       // 1. Multi-Step Profit-Lock Ratchet (Kills the +0.50R -> +2.40R dead zone!)
       double lockRR = -1.0;
@@ -1010,12 +1029,12 @@ void UpdateHUD(const long spreadPts)
    if(!InpShowHUD || MQLInfoInteger(MQL_TESTER)) return;
    double wr = (g_totalDealsOut > 0) ? ((double)g_winDealsOut / (double)g_totalDealsOut * 100.0) : 0.0;
    string lines[5];
-   lines[0] = g_dailyHalted ? "GOLD ALPHA v7.00 [DAILY HALT]" : "GOLD ALPHA v7.00 [HYBRID E5 + ANTI-WHIPSAW]";
+   lines[0] = g_dailyHalted ? ("GOLD ALPHA v7.00 [DAILY HALT | " + g_modeLabel + "]") : ("GOLD ALPHA v7.00 [" + g_modeLabel + "]");
    lines[1] = StringFormat("M15:%d | M30:%d | H1:%d | RISK:%d/%d | DAY-LOSS:%d",
                            CountTotalLegs("M15_"), CountTotalLegs("M30_"), CountTotalLegs("H1_"),
                            CountOpenSetups("", true), InpMaxActiveRiskSetups, g_dailyLossSetups);
    lines[2] = StringFormat("SETUPS:%d/%d | LEGS:%d | SCALE:%.2fx | SP:%d",
-                           CountOpenSetups("", false), InpMaxTotalOpenSetups, InpLegsPerSetup, InpRiskScale, spreadPts);
+                           CountOpenSetups("", false), InpMaxTotalOpenSetups, g_effLegsPerSetup, g_effRiskScale, spreadPts);
    lines[3] = StringFormat("CLOSED:%d (WR %.1f%%) | PUMPED: %.2f Lots", g_totalDealsOut, wr, g_totalLotsPumped);
    lines[4] = StringFormat("EQUITY: $%.2f | BALANCE: $%.2f", AccountInfoDouble(ACCOUNT_EQUITY), AccountInfoDouble(ACCOUNT_BALANCE));
 
@@ -1055,6 +1074,43 @@ int OnInit()
 {
    if(!g_sym.Name(_Symbol)) return INIT_FAILED;
    g_sym.Refresh();
+
+   // Resolve 1-Click Trading Mode Preset
+   if(InpPresetMode == PRESET_NORMAL_GROWTH)
+   {
+      g_effRiskScale       = 1.00;
+      g_effLegsPerSetup    = 4;
+      g_effMaxDailyLossPct = 6.0;
+      g_modeLabel          = "NORMAL 1.00x";
+   }
+   else if(InpPresetMode == PRESET_PROP_100K_SWAPFREE)
+   {
+      g_effRiskScale       = 0.40;
+      g_effLegsPerSetup    = 4;
+      g_effMaxDailyLossPct = 3.5;
+      g_modeLabel          = "PROP 100K (0.40x)";
+   }
+   else if(InpPresetMode == PRESET_PROP_100K_SWAP)
+   {
+      g_effRiskScale       = 0.35;
+      g_effLegsPerSetup    = 4;
+      g_effMaxDailyLossPct = 3.5;
+      g_modeLabel          = "PROP SWAP (0.35x)";
+   }
+   else if(InpPresetMode == PRESET_PROP_SMALL_3K)
+   {
+      g_effRiskScale       = 0.40;
+      g_effLegsPerSetup    = 1;
+      g_effMaxDailyLossPct = 3.5;
+      g_modeLabel          = "PROP 3K 1-LEG";
+   }
+   else
+   {
+      g_effRiskScale       = InpRiskScale;
+      g_effLegsPerSetup    = InpLegsPerSetup;
+      g_effMaxDailyLossPct = InpMaxDailyLossPct;
+      g_modeLabel          = StringFormat("CUSTOM %.2fx", g_effRiskScale);
+   }
 
    g_hW1Ema  = iMA(_Symbol, PERIOD_W1, 20,           0, MODE_EMA, PRICE_CLOSE);
    g_hD1Fast = iMA(_Symbol, PERIOD_D1, InpD1FastEma, 0, MODE_EMA, PRICE_CLOSE);
