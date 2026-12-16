@@ -105,7 +105,7 @@ To verify that `v7.00`'s edge sits on a **wide robust plateau** rather than an o
 
 ## 📡 4. `GoldAlphaTripleEA_v5.00` & `v5.10` — Myfxbook Double-Verified Live Forward Test
 
-📂 Sources: [`mql5/GoldAlphaTripleEA_v5.00.mq5`](mql5/GoldAlphaTripleEA_v5.00.mq5) · [`mql5/GoldAlphaTripleEA_v5.10.mq5`](mql5/GoldAlphaTripleEA_v5.10.mq5)
+📂 Sources: [`mql5/GoldAlphaTripleEA_v5.00.mq5`](mql5/GoldAlphaTripleEA_v5.00.mq5) · [`mql5/archive/GoldAlphaTripleEA_v5.10.mq5`](mql5/archive/GoldAlphaTripleEA_v5.10.mq5)
 🔗 **Live Verified Forward Test (Exness Demo Pro `$3,000`, Swap-Free, `1:1000`)**:
 👉 **https://www.myfxbook.com/portfolio/goldalphatripleea-v500/12369436** (`Track Record Verified ✅` · `Trading Privileges Verified ✅`)
 
@@ -124,12 +124,33 @@ To verify that `v7.00`'s edge sits on a **wide robust plateau** rather than an o
 | [`GoldAlphaTripleEA_v6.10.mq5`](mql5/GoldAlphaTripleEA_v6.10.mq5) | **🥈 Flagship #2** | Multi-TF (`M15/M30/H1`) 6-Engine Pure-Breakout 4-Leg Smart-Runner + Kaufman ER + Free-Roll Gate | **10Y:** `+11,093%`, `3,240T`, `PF 2.07`, `WR 71.6%` · **Prop 92M:** `PF 2.79`, `WR 79.0%`, `Eq DD 5.32%` | Pure breakout alternative & lot volume |
 | [`GoldAlphaTripleEA_v6.00.mq5`](mql5/GoldAlphaTripleEA_v6.00.mq5) | **🥉 Flagship #3** | H1 Pure Institutional Sniper (`E1 Squeeze` + `E3 ORB` + `E4 Donchian 18h`) + D1 Strict Stack + Bar-Close BE/Trail | **10Y:** `10/10` years, `+10,853%`, `PF 2.40`, `Sharpe 3.99` · **92M Ticks:** `PF 3.35`, `+132.2%`, `WR 71.9%` | Low-frequency H1 swing trading |
 | [`GoldAlphaTripleEA_v5.00.mq5`](mql5/GoldAlphaTripleEA_v5.00.mq5) | **Live Forward** | Triple-Engine (`H1 Donchian` + `H1 RSI7` + `M5 BB+RSI7`) Long & Short | **92M Ticks:** `+281.4%/yr`, `PF 1.44`, `RF 3.07`, `752T` · **Myfxbook Double-Verified** | Live public forward-test track record |
-| [`GoldAlphaTripleEA_v5.10.mq5`](mql5/GoldAlphaTripleEA_v5.10.mq5) | **10Y Classic** | `v5.00` upgraded with `D1 EMA(100)` filter + `10%` friction guard | **92M Ticks:** `+210%/yr`, `PF 1.58`, `Sharpe 4.01`, `493T` | 10-year balanced triple-engine edition |
-| [`BBTrendRunnerEA_v3.60.mq5`](mql5/BBTrendRunnerEA_v3.60.mq5) | **Legacy Safe** | Spread-Proof ADX + H1 Trend Pullback 2-Order Split Runner (`v3.70` `<13% DD` variant included) | **92M Ticks:** `+106.2%/yr`, `PF 1.30`, `Sharpe 6.63`, `19.04%` Bal DD, `576T` | Lightweight trend-pullback runner (`BBTrendRunnerEA_v3.60.set`) |
+| [`GoldAlphaTripleEA_v5.10.mq5`](mql5/archive/GoldAlphaTripleEA_v5.10.mq5) | **Archive** | `v5.00` upgraded with `D1 EMA(100)` filter + `10%` friction guard | **92M Ticks:** `+210%/yr`, `PF 1.58`, `Sharpe 4.01`, `493T` | Historical bridge release (`mql5/archive/`) |
+| [`BBTrendRunnerEA_v3.60.mq5`](mql5/archive/BBTrendRunnerEA_v3.60.mq5) | **Archive** | Spread-Proof ADX + H1 Trend Pullback 2-Order Split Runner | **92M Ticks:** `+106.2%/yr`, `PF 1.30`, `Sharpe 6.63`, `19.04%` Bal DD, `576T` | Legacy pullback runner (`mql5/archive/BBTrendRunnerEA_v3.60.set`) |
 | [`ScalpingMomentumEA.mq5`](mql5/ScalpingMomentumEA.mq5) | **SMC OOP** | **QuantSMC Institutional v4.0** (`2,626` LOC 7-Class OOP: BoS/CHoCH, Order Blocks, FVG, 3-Tier Scaling) | Full modular MQL5 OOP architecture | Institutional Smart Money Concepts research & execution |
-| [`AlwaysOnTrendScalperEA.mq5`](mql5/AlwaysOnTrendScalperEA.mq5) | **Experimental** | Bi-directional positive-pyramiding Stop-Order engine + strict 3s post-close reset + Telegram File-Bridge | Zero-overlap dual-side stop breakout mechanics | Breakout grid / news-spike experimentation (demo only) |
-| [`StopGridMartingaleEA.mq5`](mql5/StopGridMartingaleEA.mq5) | **Experimental** | Dual-side STOP-only martingale set with unified profit-lock & 3-second broker-delay sweep guard | Strict anti-double-trigger state machine | High-risk martingale stress testing (demo only) |
+| [`AlwaysOnTrendScalperEA.mq5`](mql5/experimental/AlwaysOnTrendScalperEA.mq5) | **Experimental** | Bi-directional positive-pyramiding Stop-Order engine + strict 3s post-close reset + Telegram File-Bridge | Zero-overlap dual-side stop breakout mechanics | Research prototype (`mql5/experimental/`, demo only) |
+| [`StopGridMartingaleEA.mq5`](mql5/experimental/StopGridMartingaleEA.mq5) | **Experimental** | Dual-side STOP-only martingale set with unified profit-lock & 3-second broker-delay sweep guard | Strict anti-double-trigger state machine | Research prototype (`mql5/experimental/`, demo only) |
 | [`tg_controller.py`](mql5/tg_controller.py) | **Ops Tool** | On-Demand Telegram Remote Controller (Check Balance/Orders, Start, Stop, Close All via MT5 File Bridge) | Zero-dependency Python remote control | VPS remote monitoring & emergency kill-switch |
+
+---
+
+## 📂 Repository Structure
+
+```text
+xauusd-scalping-ea/
+├── mql5/                          # Production Flagship EAs (No Martingale · No Grid)
+│   ├── GoldAlphaTripleEA_v7.00.mq5   # 🥇 Primary Flagship (Hybrid E5 + Anti-Overfit Pass)
+│   ├── GoldAlphaTripleEA_v6.10.mq5   # 🥈 Pure-Breakout Multi-TF Benchmark
+│   ├── GoldAlphaTripleEA_v6.00.mq5   # 🥉 H1 Institutional Sniper (10/10 Years)
+│   ├── GoldAlphaTripleEA_v5.00.mq5   # 📡 Myfxbook Double-Verified Live Forward Test
+│   ├── ScalpingMomentumEA.mq5        # 🏛️ QuantSMC v4.0 (2,626 LOC Modular OOP)
+│   ├── tg_controller.py              # 🤖 Telegram VPS Remote Controller
+│   ├── presets/                      # Ready-to-load MT5 .set presets (v7.00 & v6.10)
+│   ├── archive/                      # Legacy milestone EAs (v5.10, BBTrendRunner v3.60)
+│   └── experimental/                 # Isolated demo-only research prototypes
+├── assets/                        # Official MT5 Strategy Tester equity curves
+├── quant/ & tests/                # Python quantitative core & pytest CI suite
+└── CHANGELOG.md
+```
 
 ---
 
