@@ -1068,6 +1068,59 @@ void UpdateHUD(const long spreadPts)
 }
 
 //+------------------------------------------------------------------+
+//| Rebuild Live HUD Stats & Today's Anti-Whipsaw State From History |
+//+------------------------------------------------------------------+
+void RebuildStatsFromHistory()
+{
+   if(!HistorySelect(0, TimeCurrent())) return;
+   MqlDateTime todayDt;
+   TimeToStruct(TimeCurrent(), todayDt);
+   int total = HistoryDealsTotal();
+   for(int i = 0; i < total; i++)
+   {
+      ulong dTkt = HistoryDealGetTicket(i);
+      if(dTkt == 0) continue;
+      if(HistoryDealGetString(dTkt, DEAL_SYMBOL) != _Symbol) continue;
+      if(HistoryDealGetInteger(dTkt, DEAL_MAGIC) != (long)InpMagicNumber) continue;
+
+      long entryType = HistoryDealGetInteger(dTkt, DEAL_ENTRY);
+      if(entryType == DEAL_ENTRY_IN)
+      {
+         g_totalLotsPumped += HistoryDealGetDouble(dTkt, DEAL_VOLUME);
+      }
+      else if(entryType == DEAL_ENTRY_OUT || entryType == DEAL_ENTRY_OUT_BY)
+      {
+         double net = HistoryDealGetDouble(dTkt, DEAL_PROFIT) +
+                      HistoryDealGetDouble(dTkt, DEAL_SWAP) +
+                      HistoryDealGetDouble(dTkt, DEAL_COMMISSION);
+         g_totalDealsOut++;
+         if(net >= 0.0) g_winDealsOut++;
+         else if(InpMaxLossSetupsPerDay > 0)
+         {
+            MqlDateTime dDt;
+            TimeToStruct((datetime)HistoryDealGetInteger(dTkt, DEAL_TIME), dDt);
+            if(dDt.year == todayDt.year && dDt.day_of_year == todayDt.day_of_year)
+            {
+               ulong posId = (ulong)HistoryDealGetInteger(dTkt, DEAL_POSITION_ID);
+               string key = IntegerToString((long)posId);
+               bool seen = false;
+               int sz = ArraySize(g_dailyLostSetupKeys);
+               for(int k = 0; k < sz; k++)
+                  if(g_dailyLostSetupKeys[k] == key) { seen = true; break; }
+               if(!seen)
+               {
+                  ArrayResize(g_dailyLostSetupKeys, sz + 1);
+                  g_dailyLostSetupKeys[sz] = key;
+                  g_dailyLossSetups++;
+               }
+            }
+         }
+      }
+   }
+   g_lastDayOfYear = todayDt.day_of_year;
+}
+
+//+------------------------------------------------------------------+
 //| Expert Initialization                                            |
 //+------------------------------------------------------------------+
 int OnInit()
@@ -1169,6 +1222,8 @@ int OnInit()
    g_winDealsOut     = 0;
    g_totalLotsPumped = 0.0;
    ArrayResize(g_runners, 0);
+   if(!MQLInfoInteger(MQL_TESTER))
+      RebuildStatsFromHistory();
    return INIT_SUCCEEDED;
 }
 
