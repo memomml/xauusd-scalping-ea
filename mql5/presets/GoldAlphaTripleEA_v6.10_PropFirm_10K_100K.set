@@ -1,0 +1,6 @@
+; GoldAlphaTripleEA_v6.10 — Prop-Firm Challenge Preset ($10K - $100K, Leverage 1:100)
+; Verified on MT5 2026 100% Real Ticks (92M ticks, $100K): +29.43% | PF 2.79 | WR 78.99% | Sharpe 5.61 | Bal DD 3.41% | Eq DD 5.32%
+; Verified on MT5 10Y (2017-2026, $100K): +673.0% | 3,248 trades | WR 71.67% | Bal DD 5.97% / 8.08% | Eq DD Max 9.41% | 91/91 Rolling FTMO Pass Rate
+InpRiskScale=0.40
+InpLegsPerSetup=4
+InpMaxDailyLossPct=3.5

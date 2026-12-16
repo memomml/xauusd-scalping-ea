@@ -1,0 +1,6 @@
+; GoldAlphaTripleEA_v6.10 — Championship Growth Compounding Preset (Default, $3,000+ Swap-Free)
+; Verified on MT5 10Y (2017-2026, $3K): +$332,796 (+11,093%) | 3,240 trades | PF 2.07 | WR 71.60% | Sharpe 3.57 | Bal DD Max 9.57% / Rel 19.42%
+; Verified on MT5 2026 100% Real Ticks (92M ticks, $3K): +101.3% | PF 2.30 | WR 78.74% | Sharpe 4.30 | Eq DD 17.46%
+InpRiskScale=1.00
+InpLegsPerSetup=4
+InpMaxDailyLossPct=6.0

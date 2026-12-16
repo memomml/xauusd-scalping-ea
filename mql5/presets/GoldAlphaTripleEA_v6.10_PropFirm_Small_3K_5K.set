@@ -1,0 +1,6 @@
+; GoldAlphaTripleEA_v6.10 — Small Account Prop-Firm Preset ($3K - $5K, <10% DD on 2026 Gold Prices)
+; Uses 2 Smart-Runner legs so minimum total lot stays 0.02 instead of 0.04 at $4,500-$5,300 gold prices
+InpRiskScale=0.40
+InpLegsPerSetup=2
+InpLeg1RiskShare=0.45
+InpMaxDailyLossPct=3.5
