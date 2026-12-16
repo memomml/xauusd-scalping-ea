@@ -75,6 +75,7 @@ Tested on **Exness `XAUUSDm` (`M5`)** using **100% Real Ticks (`92,007,088` tick
 | File | Description |
 | :--- | :--- |
 | [`mql5/GoldAlphaTripleEA_v5.00.mq5`](mql5/GoldAlphaTripleEA_v5.00.mq5) | **Flagship** All-Weather Triple-Engine Gold EA (`+281.4%/yr`, PF `1.44`, RF `3.07`, Myfxbook Verified) |
+| [`mql5/GoldAlphaTripleEA_v5.10.mq5`](mql5/GoldAlphaTripleEA_v5.10.mq5) | **10-Year D1-Filtered Edition** (`D1 EMA(100)` + `10%` E3 Friction Guard + Instant Requote Retry · `9/10` Winning Years, PF `1.49–1.54`) |
 | [`mql5/BBTrendRunnerEA_v3.60.mq5`](mql5/BBTrendRunnerEA_v3.60.mq5) | Spread-Proof ADX + H1 Trend Pullback 2-Order Split Runner (`+106%/yr`, Sharpe `6.63`) |
 | [`mql5/ScalpingMomentumEA.mq5`](mql5/ScalpingMomentumEA.mq5) | **QuantSMC Institutional v4.0** (`2,626` LOC 7-Class OOP SMC/ICT + 3-Tier Scaling) |
 | [`mql5/StopGridMartingaleEA.mq5`](mql5/StopGridMartingaleEA.mq5) | Dual-Side STOP-Only Martingale Set with unified profit-lock & strict 3-second post-close delay guard |
