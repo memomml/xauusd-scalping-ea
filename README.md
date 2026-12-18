@@ -6,6 +6,8 @@
 [![v7.00 PF & Sharpe](https://img.shields.io/badge/v7.00_Metrics-PF_3.00_%7C_Sharpe_5.29_%7C_3%2C640T_%7C_Bal_Max_4.44%25-7B2CBF?style=for-the-badge)](mql5/GoldAlphaTripleEA_v7.00.mq5)
 [![v7.00 Prop Firm](https://img.shields.io/badge/v7.00_Prop_Firm_92M_Ticks-PF_3.36_%7C_Sharpe_7.79_%7C_Eq_DD_5.60%25-27C93F?style=for-the-badge)](mql5/presets/GoldAlphaTripleEA_v7.00_PropFirm_100K_SwapFree.set)
 [![Anti-Overfit](https://img.shields.io/badge/Anti--Overfit_Torture_Test-%C2%B118%25_Perturb_%7C_10K_Monte_Carlo_%7C_Swap--ON_PASS-00BBF9?style=for-the-badge)](#%EF%B8%8F-anti-overfitting-torture-test-verification-v700)
+[![MG Survivor v2.00](https://img.shields.io/badge/MG_Survivor_v2.00_10Y-+%2410.42M_(10%2F10Y)_%7C_PF_2.12_%7C_28%2C156T-FF6B35?style=for-the-badge)](mql5/GoldMartingaleSurvivorEA_v2.00.mq5)
+[![MG v2.00 92M Ticks](https://img.shields.io/badge/MG_v2.00_2026_92M_Ticks-+595%25_to_+797%25_%7C_3%2C468–7%2C376T-F72585?style=for-the-badge)](mql5/GoldMartingaleSurvivorEA_v2.00.mq5)
 [![Myfxbook Live](https://img.shields.io/badge/Myfxbook_Forward_Test-Track_Record_%26_Privileges_VERIFIED_%E2%9C%85-00E676?style=for-the-badge)](https://www.myfxbook.com/portfolio/goldalphatripleea-v500/12369436)
 
 ---
@@ -80,7 +82,60 @@ To verify that `v7.00`'s edge sits on a **wide robust plateau** rather than an o
 
 ---
 
-## 🥈 2. `GoldAlphaTripleEA_v6.10` — Multi-TF Pure-Breakout Edition
+## 🔥 2. `GoldMartingaleSurvivorEA_v2.00` & `v1.00` — Always-On Smart-Recovery Survivor Martingale Series
+
+📂 Sources: [`mql5/GoldMartingaleSurvivorEA_v2.00.mq5`](mql5/GoldMartingaleSurvivorEA_v2.00.mq5) *(Magic `800802`)* · [`mql5/GoldMartingaleSurvivorEA_v1.00.mq5`](mql5/GoldMartingaleSurvivorEA_v1.00.mq5) *(Magic `800800`)*
+
+> Unlike classic averaging-down Martingale bots (which blow up on 10-year Gold trends), the **Survivor Martingale Series** puts a **Hard SL on every single leg**, escalates lot size **only after a full closed losing setup** (capped at Step 3 with a Hard Risk Cap), and routes recovery bullets **strictly into high-WR `M30/H1` macro-aligned setups** — achieving **`10/10` winning years (`2017–2026`) with ZERO blowups**.
+
+### 📊 Real MT5 Benchmarks (`XAUUSD, M5`, `$3,000`, `1:500`, `33 ms`, Swap=0)
+
+| EA Version & 1-Click Mode | Test Window (MT5) | Net Profit (%) | Trades (Deals) | PF | Sharpe | Win Rate | Bal / Eq Rel DD | Win Years |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **🔥 `v2.00` `MG2_HYPER_TURBO`** *(Default)* | **10Y (`2017–2026`)** | **`+$10,425,288` (`+347,509%`)** | **`28,156`** (`56,312`) | **`2.12`** | **`3.22`** | **`61.47%`** | `51.34%` / `61.43%` | **`10/10` ✅** |
+| **🔥 `v2.00` `MG2_HYPER_TURBO`** *(Default)* | **2025 H2** *(6M OOS)* | **`+$13,545` (`+451.5%`)** | **`3,184`** (`6,368`) | **`2.00`** | **`6.26`** | **`64.29%`** | `23.26%` / `29.29%` | — |
+| **🔥 `v2.00` `MG2_HYPER_TURBO`** *(Default)* | **2026 `92M` Real Ticks** *(100%)* | **`+$17,840` (`+594.7%`)** | **`3,468`** (`6,936`) | **`1.70`** | **`5.17`** | **`61.74%`** | `35.52%` / `35.98%` | — |
+| **⚡ `v2.00` `MG2_ULTRA_FREQ`** *(1-Click)* | **10Y (`2017–2026`)** | **`+$6,747,772` (`+224,925%`)** | **`54,340`** (`108,680`) | **`1.89`** | **`2.40`** | **`60.62%`** | `51.32%` / `61.40%` | **`10/10` ✅** |
+| **⚡ `v2.00` `MG2_ULTRA_FREQ`** *(1-Click)* | **2026 `92M` Real Ticks** *(100%)* | **`+$23,904` (`+796.8%`)** | **`7,376`** (`14,752`) | **`1.44`** | **`4.02`** | **`61.65%`** | `39.58%` / `42.02%` | — |
+| **🛡️ `v1.00` `MG_BALANCED`** *(Default)* | **10Y (`2017–2026`)** | **`+$358,803` (`+11,960%`)** | `4,796` (`9,592`) | **`2.41`** | **`4.23`** | **`66.66%`** | `28.65%` / `35.10%` | **`10/10` ✅** |
+| **🛡️ `v1.00` `MG_BALANCED`** *(Default)* | **2026 `92M` Real Ticks** *(100%)* | **`+$7,669` (`+255.6%`)** | `452` (`904`) | **`2.47`** | **`6.66`** | **`67.26%`** | `13.05%` / `16.59%` | — |
+| **🚀 `v1.00` `MG_TURBO`** *(1-Click)* | **10Y (`2017–2026`)** | **`+$3,467,684` (`+115,590%`)** | `4,772` (`9,544`) | **`2.52`** | **`4.00`** | `66.60%` | `40.90%` / `49.80%` | **`10/10` ✅** |
+
+### ⚙️ Dual-Bus Architecture (`v2.00`)
+- **BUS A — Core Turbo Smart-Recovery (`M15 / M30 / H1`)**: `W1 + D1 + H4 + H1` macro alignment, `1.80×` sequence Martingale (capped at Step 3, Hard Cap `8.0%`), `InpCoreRecoverMinLayer = 2` (only `M30/H1` fire escalated recovery lots), Anti-Whipsaw `DayCap = 1`.
+- **BUS B — Always-On `M5` Hyper-Frequency Scalper (100% Independent)**: Runs `01:00–21:00 UTC` with its own independent risk budget (`0.12%–0.14%` Pure Scalp, zero Martingale interference with Bus A), keeping active trades on chart nearly nonstop (**`3,468 – 7,376` trades/year**).
+
+### 📈 `v2.00` & `v1.00` Official MT5 Equity Curves
+**`v2.00` Default `MG2_HYPER_TURBO` — 10-Year (`$3K → $10.42M`, `10/10` Years, `PF 2.12`, `28,156` Trades) & 2026 `92M` Real Ticks (`+$17,840 / +594.7%`, `3,468` Trades):**
+![GoldMartingaleSurvivorEA v2.00 10Y Equity Curve](assets/goldmg_v200_10y_equity.png)
+![GoldMartingaleSurvivorEA v2.00 2026 Real Ticks](assets/goldmg_v200_2026_realticks_equity.png)
+
+**`v2.00` `MG2_ULTRA_FREQ` — 2026 `92M` Real Ticks (`+$23,904 / +796.8%`, `7,376` Trades / ~30 Trades/Day):**
+![GoldMartingaleSurvivorEA v2.00 Ultra-Freq 2026 Real Ticks](assets/goldmg_v200_ultra_2026_realticks_equity.png)
+
+**`v1.00` Default `MG_BALANCED` — 10-Year (`+$358,803`, `PF 2.41`, `Sharpe 4.23`, `10/10` Years) & 2026 `92M` Real Ticks (`+$7,669`, `PF 2.47`, `Bal DD 13.05%`):**
+![GoldMartingaleSurvivorEA v1.00 10Y Equity Curve](assets/goldmg_v100_10y_equity.png)
+![GoldMartingaleSurvivorEA v1.00 2026 Real Ticks](assets/goldmg_v100_2026_realticks_equity.png)
+
+### 📖 วิธีใช้งาน `GoldMartingaleSurvivorEA_v2.00` บน MT5 (Step-by-Step Guide)
+1. **คัดลอก & คอมไพล์**: นำไฟล์ [`mql5/GoldMartingaleSurvivorEA_v2.00.mq5`](mql5/GoldMartingaleSurvivorEA_v2.00.mq5) ไปวางใน `MQL5\Experts\` → เปิด MetaEditor กด **Compile** (`0 errors, 0 warnings`)
+2. **เปิดกราฟ**: เปิดกราฟ **`XAUUSD`** (หรือ `XAUUSDm` / `XAUUSDc`) ปรับ Timeframe เป็น **`M5`** *(EA คำนวณ M15/M30/H1/H4/D1/W1 ข้างในให้อัตโนมัติ)*
+   - บัญชีแนะนำ: **Exness Pro / Raw Spread (Swap-Free, MT5 Hedge, Leverage `1:500`)** ทุนแนะนำ **`$1,000–$3,000+`** *(ถ้าทุน `< $500` แนะนำบัญชี Standard Cent)*
+3. **ลาก EA ใส่กราฟ & เลือกโหมด 1-Click (`InpProfileMode`)**:
+   - แท็บ **Common**: ติ๊กถูก ✅ `Allow Algo Trading` และเปิดปุ่ม `Algo Trading` ด้านบน MT5 ให้เป็นสีเขียว
+   - แท็บ **Inputs → `InpProfileMode`**:
+     - `MG2_HYPER_TURBO` *(Default — แนะนำ)*: ออก ~`3,500` ไม้/ปี, `PF 2.12`, ชนะ `10/10` ปี, กำไรปี 2026 `+595%` (Eq DD ~`36%`)
+     - `MG2_ULTRA_FREQ`: ซอยไม้รัวสุด ~`7,400` ไม้/ปี (~30 ไม้/วัน), กำไรปี 2026 `+797%` (Eq DD ~`42%`)
+     - `MG2_BALANCED` (`0.65×`) / `MG2_SAFE` (`0.40×`): ลด DD ให้เบาลงแต่ยังออกไม้ตลอดเวลา
+4. **การอ่านหน้าจอ HUD บนกราฟ**:
+   - `CORE MG: 0/3 (1.00x)` = สถานะขั้นมาติงเกลของ Bus A (รีเซ็ตกลับ `0` ทันทีเมื่อชนะ)
+   - `OPEN CORE: X/8 | M5: Y/6` = จำนวนชุดออเดอร์ที่เปิดอยู่ของทั้ง 2 บัส
+   - `[DAILY HALT]` = ระบบเบรกเกอร์ตัดอัตโนมัติเมื่อขาดทุนวันนั้นถึง `10%` เพื่อกันพอร์ตแตก
+   - **หมายเหตุ**: ใช้ Magic `800802` แยกจาก `v7.00` (`700700`) และ `v1.00` (`800800`) — เหมาะสำหรับ **พอร์ตส่วนตัว Swap-Free** *(ไม่แนะนำสำหรับสอบกองทุนที่จำกัด DD 10% — งานสอบกองทุนให้ใช้ `GoldAlphaTripleEA_v7.00` โหมด Prop Firm แทน)*
+
+---
+
+## 🥈 3. `GoldAlphaTripleEA_v6.10` — Multi-TF Pure-Breakout Edition
 
 📂 Source: [`mql5/GoldAlphaTripleEA_v6.10.mq5`](mql5/GoldAlphaTripleEA_v6.10.mq5) · Presets: [`Growth Default`](mql5/presets/GoldAlphaTripleEA_v6.10_Growth_Default.set) · [`Prop Firm $10K–$100K`](mql5/presets/GoldAlphaTripleEA_v6.10_PropFirm_10K_100K.set) · [`Prop Firm $3K–$5K`](mql5/presets/GoldAlphaTripleEA_v6.10_PropFirm_Small_3K_5K.set)
 
@@ -92,7 +147,7 @@ To verify that `v7.00`'s edge sits on a **wide robust plateau** rather than an o
 
 ---
 
-## 🥉 3. `GoldAlphaTripleEA_v6.00` — H1 Institutional Sniper (`10/10` Winning Years)
+## 🥉 4. `GoldAlphaTripleEA_v6.00` — H1 Institutional Sniper (`10/10` Winning Years)
 
 📂 Source: [`mql5/GoldAlphaTripleEA_v6.00.mq5`](mql5/GoldAlphaTripleEA_v6.00.mq5)
 
@@ -103,7 +158,7 @@ To verify that `v7.00`'s edge sits on a **wide robust plateau** rather than an o
 
 ---
 
-## 📡 4. `GoldAlphaTripleEA_v5.00` & `v5.10` — Myfxbook Double-Verified Live Forward Test
+## 📡 5. `GoldAlphaTripleEA_v5.00` & `v5.10` — Myfxbook Double-Verified Live Forward Test
 
 📂 Sources: [`mql5/GoldAlphaTripleEA_v5.00.mq5`](mql5/GoldAlphaTripleEA_v5.00.mq5) · [`mql5/archive/GoldAlphaTripleEA_v5.10.mq5`](mql5/archive/GoldAlphaTripleEA_v5.10.mq5)
 🔗 **Live Verified Forward Test (Exness Demo Pro `$3,000`, Swap-Free, `1:1000`)**:
@@ -120,7 +175,9 @@ To verify that `v7.00`'s edge sits on a **wide robust plateau** rather than an o
 
 | EA / Tool File | Category | Strategy & Key Edge | Verified Highlights | Best Use Case |
 | :--- | :---: | :--- | :--- | :--- |
-| [`GoldAlphaTripleEA_v7.00.mq5`](mql5/GoldAlphaTripleEA_v7.00.mq5) | **🥇 Flagship #1** | Multi-TF (`M15/M30/H1`) **Hybrid Expansion + E5 EMA20 Pullback Reclaim** + `W1` Macro + Anti-Whipsaw `DayCap=1` + 4-Leg Smart-Runner | **10Y:** `+13,779%`, `10/10Y`, `PF 3.00`, `Sharpe 5.29`, `3,640T`, `Bal Max 4.44%` · **Prop 92M:** `PF 3.36`, `Sharpe 7.79`, `Eq DD 5.60%` · **Anti-Overfit Pass** | **Primary Flagship** for both personal compounding & **Prop-Firm `<10% DD` challenges** (`$3K–$100K`) |
+| [`GoldAlphaTripleEA_v7.00.mq5`](mql5/GoldAlphaTripleEA_v7.00.mq5) | **🥇 Flagship #1 (No MG)** | Multi-TF (`M15/M30/H1`) **Hybrid Expansion + E5 EMA20 Pullback Reclaim** + `W1` Macro + Anti-Whipsaw `DayCap=1` + 4-Leg Smart-Runner | **10Y:** `+13,779%`, `10/10Y`, `PF 3.00`, `Sharpe 5.29`, `3,640T`, `Bal Max 4.44%` · **Prop 92M:** `PF 3.36`, `Sharpe 7.79`, `Eq DD 5.60%` · **Anti-Overfit Pass** | **Primary Flagship** for both personal compounding & **Prop-Firm `<10% DD` challenges** (`$3K–$100K`) |
+| [`GoldMartingaleSurvivorEA_v2.00.mq5`](mql5/GoldMartingaleSurvivorEA_v2.00.mq5) | **🔥 Always-On MG #1** | **Dual-Bus Always-On Martingale**: Core `M15/M30/H1` Smart-Recovery (`1.80×`, Cap Step 3) + independent `M5` Hyper-Freq Scalper (`01–21 UTC`) + Hard SL on every leg | **10Y:** `+$10.42M` (`+347,509%`), `10/10Y`, `PF 2.12`, `28,156T` · **2026 92M:** `+595%` (`3,468T`) / Ultra `+797%` (`7,376T`) | High-frequency personal Swap-Free compounding & nonstop daily trade activity |
+| [`GoldMartingaleSurvivorEA_v1.00.mq5`](mql5/GoldMartingaleSurvivorEA_v1.00.mq5) | **🛡️ Controlled MG** | Smart-Recovery Sequence Martingale (`1.60×`, Cap Step 3, `M30/H1` recovery routing) + Hard SL + 1-Click `BALANCED / SAFE / TURBO` | **10Y:** `+$358K` (`+11,960%`) / Turbo `+$3.47M`, `10/10Y`, `PF 2.41–2.52` · **2026 92M:** `+255.6%`, `PF 2.47`, `Bal DD 13.05%` | Controlled Martingale with tighter drawdown than `v2.00` |
 | [`GoldAlphaTripleEA_v6.10.mq5`](mql5/GoldAlphaTripleEA_v6.10.mq5) | **🥈 Flagship #2** | Multi-TF (`M15/M30/H1`) 6-Engine Pure-Breakout 4-Leg Smart-Runner + Kaufman ER + Free-Roll Gate | **10Y:** `+11,093%`, `3,240T`, `PF 2.07`, `WR 71.6%` · **Prop 92M:** `PF 2.79`, `WR 79.0%`, `Eq DD 5.32%` | Pure breakout alternative & lot volume |
 | [`GoldAlphaTripleEA_v6.00.mq5`](mql5/GoldAlphaTripleEA_v6.00.mq5) | **🥉 Flagship #3** | H1 Pure Institutional Sniper (`E1 Squeeze` + `E3 ORB` + `E4 Donchian 18h`) + D1 Strict Stack + Bar-Close BE/Trail | **10Y:** `10/10` years, `+10,853%`, `PF 2.40`, `Sharpe 3.99` · **92M Ticks:** `PF 3.35`, `+132.2%`, `WR 71.9%` | Low-frequency H1 swing trading |
 | [`GoldAlphaTripleEA_v5.00.mq5`](mql5/GoldAlphaTripleEA_v5.00.mq5) | **Live Forward** | Triple-Engine (`H1 Donchian` + `H1 RSI7` + `M5 BB+RSI7`) Long & Short | **92M Ticks:** `+281.4%/yr`, `PF 1.44`, `RF 3.07`, `752T` · **Myfxbook Double-Verified** | Live public forward-test track record |
@@ -137,18 +194,20 @@ To verify that `v7.00`'s edge sits on a **wide robust plateau** rather than an o
 
 ```text
 xauusd-scalping-ea/
-├── mql5/                          # Production Flagship EAs (No Martingale · No Grid)
-│   ├── GoldAlphaTripleEA_v7.00.mq5   # 🥇 Primary Flagship (Hybrid E5 + Anti-Overfit Pass)
-│   ├── GoldAlphaTripleEA_v6.10.mq5   # 🥈 Pure-Breakout Multi-TF Benchmark
-│   ├── GoldAlphaTripleEA_v6.00.mq5   # 🥉 H1 Institutional Sniper (10/10 Years)
-│   ├── GoldAlphaTripleEA_v5.00.mq5   # 📡 Myfxbook Double-Verified Live Forward Test
-│   ├── ScalpingMomentumEA.mq5        # 🏛️ QuantSMC v4.0 (2,626 LOC Modular OOP)
-│   ├── tg_controller.py              # 🤖 Telegram VPS Remote Controller
-│   ├── presets/                      # Ready-to-load MT5 .set presets (v7.00 & v6.10)
-│   ├── archive/                      # Legacy milestone EAs (v5.10, BBTrendRunner v3.60)
-│   └── experimental/                 # Isolated demo-only research prototypes
-├── assets/                        # Official MT5 Strategy Tester equity curves
-├── quant/ & tests/                # Python quantitative core & pytest CI suite
+├── mql5/                                 # Production Flagship & Survivor EAs
+│   ├── GoldAlphaTripleEA_v7.00.mq5       # 🥇 Primary Flagship (No MG · Hybrid E5 + Prop Firm)
+│   ├── GoldMartingaleSurvivorEA_v2.00.mq5# 🔥 Dual-Bus Always-On Martingale (10/10Y · $10.42M)
+│   ├── GoldMartingaleSurvivorEA_v1.00.mq5# 🛡️ Controlled Smart-Recovery Martingale (10/10Y · PF 2.41)
+│   ├── GoldAlphaTripleEA_v6.10.mq5       # 🥈 Pure-Breakout Multi-TF Benchmark
+│   ├── GoldAlphaTripleEA_v6.00.mq5       # 🥉 H1 Institutional Sniper (10/10 Years)
+│   ├── GoldAlphaTripleEA_v5.00.mq5       # 📡 Myfxbook Double-Verified Live Forward Test
+│   ├── ScalpingMomentumEA.mq5            # 🏛️ QuantSMC v4.0 (2,626 LOC Modular OOP)
+│   ├── tg_controller.py                  # 🤖 Telegram VPS Remote Controller
+│   ├── presets/                          # Ready-to-load MT5 .set presets (v7.00 & v6.10)
+│   ├── archive/                          # Legacy milestone EAs (v5.10, BBTrendRunner v3.60)
+│   └── experimental/                     # Isolated demo-only research prototypes
+├── assets/                               # Official MT5 Strategy Tester equity curves
+├── quant/ & tests/                       # Python quantitative core & pytest CI suite
 └── CHANGELOG.md
 ```
 
